@@ -103,7 +103,11 @@ svg.i{width:22px;height:22px;stroke:currentColor;fill:none;stroke-width:1.7;stro
 #flow .ctitle{font-size:1.35em;font-weight:600;line-height:1.4;margin:.5em 0 1.4em;text-indent:0}
 #reader.t-night #flow img{opacity:.75}
 #pdfc{position:absolute;inset:0;display:flex;align-items:center;justify-content:center;will-change:transform}
-#pdfc canvas{max-width:100%;max-height:100%;box-shadow:0 1px 6px rgba(0,0,0,.08)}
+#pdfc canvas{display:block;box-shadow:0 1px 6px rgba(0,0,0,.08)}
+#pdfc.zoom{align-items:flex-start;padding-top:2px}
+#pdfc .clip{overflow:hidden;position:relative}
+#pdfc.zoom canvas{box-shadow:none}
+.pdfonly{display:none}.ispdf .pdfonly{display:flex}.ispdf .textonly{display:none}
 #reader.t-night #pdfc canvas{filter:invert(.88) hue-rotate(180deg)}
 .bar{position:absolute;left:0;right:0;background:var(--rbg);transition:transform .22s ease,visibility 0s .22s;z-index:5;visibility:hidden}
 #reader.ui .bar{visibility:visible;transition:transform .22s ease}
@@ -196,9 +200,11 @@ input[type=range]{width:100%;accent-color:var(--accent);height:32px}
   <div class="sheet" id="prog"><div class="plabel" id="pLabel"></div><div class="prow"><button id="pPrev">上一章</button><input type="range" id="pRange" min="0" max="0" step="1"><button id="pNext">下一章</button></div></div>
   <div class="sheet" id="look"><h3>阅读主题</h3><div class="srow"><div class="opts" id="themes"></div></div></div>
   <div class="sheet" id="font"><h3>字体与排版</h3>
-    <div class="srow"><label>字号</label><div class="fsz"><button id="fsMinus">A−</button><span id="fsVal">19</span><button id="fsPlus">A+</button></div></div>
-    <div class="srow"><label>行距</label><div class="opts" id="lhs"></div></div>
-    <div class="srow"><label>字体</label><div class="opts" id="ffs"></div></div>
+    <div class="srow pdfonly"><label>PDF</label><div class="opts" id="pdfm"><button class="chip" data-v="zoom">放大分屏</button><button class="chip" data-v="page">整页</button></div></div>
+    <div class="srow pdfonly" style="font-size:13px;color:var(--rsub);margin-top:-4px">放大分屏：自动裁掉白边、按屏幕宽度放大，一页拆成几屏，在空行处断开。</div>
+    <div class="srow textonly"><label>字号</label><div class="fsz"><button id="fsMinus">A−</button><span id="fsVal">19</span><button id="fsPlus">A+</button></div></div>
+    <div class="srow textonly"><label>行距</label><div class="opts" id="lhs"></div></div>
+    <div class="srow textonly"><label>字体</label><div class="opts" id="ffs"></div></div>
   </div>
 </section>
 
@@ -219,7 +225,7 @@ function db(){return dbp||(dbp=new Promise((res,rej)=>{const r=indexedDB.open('l
 async function tx(store,mode,fn){const d=await db();return new Promise((res,rej)=>{const t=d.transaction(store,mode);const s=t.objectStore(store);let out;const r=fn(s);if(r)r.onsuccess=()=>{out=r.result};t.oncomplete=()=>res(out);t.onerror=()=>rej(t.error);t.onabort=()=>rej(t.error)})}
 const DB={all:()=>tx('books','readonly',s=>s.getAll()),get:id=>tx('books','readonly',s=>s.get(id)),put:b=>tx('books','readwrite',s=>s.put(b)),del:id=>tx('books','readwrite',s=>s.delete(id)),file:id=>tx('files','readonly',s=>s.get(id)).then(x=>x&&x.data),putFile:(id,data)=>tx('files','readwrite',s=>s.put({id,data})),delFile:id=>tx('files','readwrite',s=>s.delete(id))};
 const pref=JSON.parse(localStorage.getItem('ll-pref')||'{}');
-const P=Object.assign({fs:19,lh:1.85,ff:'sys',theme:'def',sort:'recent',variant:'zh-hans'},pref);
+const P=Object.assign({pdfMode:'zoom',fs:19,lh:1.85,ff:'sys',theme:'def',sort:'recent',variant:'zh-hans'},pref);
 const savePref=()=>localStorage.setItem('ll-pref',JSON.stringify(P));
 
 /* ---------- 小部件 ---------- */
@@ -386,7 +392,7 @@ async function openBook(id){
     R.doc=b.type==='epub'?await openEpub(blob):b.type==='txt'?await openTxt(blob):b.type==='wiki'?await openWiki(blob):await openPdf(blob);
   }catch(e){bz.close();console.error(e);modal('打不开这本书',String(e.message||e),[['知道了',1]]);return}
   bz.close();R.book=b;R.ui=false;$('#rTitle').textContent=b.title;show('reader');applyLook();
-  const isPdf=R.doc.kind==='pdf';flow.hidden=isPdf;pdfc.hidden=!isPdf;
+  const isPdf=R.doc.kind==='pdf';flow.hidden=isPdf;pdfc.hidden=!isPdf;$('#reader').classList.toggle('ispdf',isPdf);R.bbox={};R.pc=null;R.zs={i:0,y:0};R.hist=[];
   if(!isPdf){const w=R.doc.weights;R.cum=[0];w.forEach((x,i)=>R.cum.push(R.cum[i]+x))}
   const pos=b.pos||{ch:0,r:0};R.ch=-1;
   await go(Math.min(pos.ch,(isPdf?R.doc.n:R.doc.spine.length)-1),{ratio:pos.r||0});
@@ -401,25 +407,69 @@ async function renderChapter(i){measure();const html=await R.doc.load(i);flow.in
   flow.querySelectorAll('img').forEach(im=>{if(!im.complete)im.addEventListener('load',()=>{clearTimeout(imgT);imgT=setTimeout(()=>{const r=R.page/Math.max(1,R.pages-1);R.pages=countPages();R.page=Math.min(R.page,R.pages-1);setX(-R.page*R.stride);status()},60)})});
   if(document.fonts&&document.fonts.ready)await document.fonts.ready;R.pages=countPages()}
 async function go(i,o={}){
-  if(R.doc.kind==='pdf'){R.ch=Math.max(0,Math.min(R.doc.n-1,i));await renderPdf();status();save();return}
+  if(R.doc.kind==='pdf'){await pdfGo(Math.max(0,Math.min(R.doc.n-1,i)),o.ratio||0);status();save();return}
   if(i!==R.ch)await renderChapter(i);
   let p=0;if(o.last)p=R.pages-1;else if(o.ratio!=null)p=Math.round(o.ratio*(R.pages-1));else if(o.anchor){const el=flow.querySelector('#'+CSS.escape(o.anchor));if(el){const fr=flow.getBoundingClientRect();p=Math.floor((el.getBoundingClientRect().left-fr.left+1)/R.stride)}}
   R.page=Math.max(0,Math.min(R.pages-1,p));setX(-R.page*R.stride);status();save();
 }
-let pdfTask;
-async function renderPdf(){const pg=await R.doc.doc.getPage(R.ch+1);const W=stage.clientWidth-16,H=stage.clientHeight-8;const v=pg.getViewport({scale:1});const s=Math.min(W/v.width,H/v.height);const dpr=Math.min(3,window.devicePixelRatio||1);const vp=pg.getViewport({scale:s*dpr});
-  const c=document.createElement('canvas');c.width=vp.width;c.height=vp.height;c.style.width=Math.floor(vp.width/dpr)+'px';c.style.height=Math.floor(vp.height/dpr)+'px';const x=c.getContext('2d');x.fillStyle='#fff';x.fillRect(0,0,c.width,c.height);
-  if(pdfTask)try{pdfTask.cancel()}catch{}pdfTask=pg.render({canvasContext:x,viewport:vp});try{await pdfTask.promise}catch(e){if(e&&e.name==='RenderingCancelledException')return}pdfc.innerHTML='';pdfc.appendChild(c)}
-function pct(){if(!R.doc)return 0;if(R.doc.kind==='pdf')return (R.ch+1)/R.doc.n*100;const tot=R.cum[R.cum.length-1];return Math.min(100,(R.cum[R.ch]+R.doc.weights[R.ch]*(R.page+1)/R.pages)/tot*100)}
+let pdfSeq=0;
+function detectBox(x,w,h){const d=x.getImageData(0,0,w,h).data;const row=new Uint32Array(h),col=new Uint32Array(w);
+  for(let y=0;y<h;y++){for(let i=0;i<w;i++){const k=(y*w+i)*4;if(d[k]*.3+d[k+1]*.59+d[k+2]*.11<150){row[y]++;col[i]++}}}
+  for(let y=0;y<h;y++)if(row[y]>w*.5)row[y]=0;for(let i=0;i<w;i++)if(col[i]>h*.5)col[i]=0;
+  const tr=Math.max(1,w*.004),tc=Math.max(1,h*.004);let y0=0,y1=h-1,x0=0,x1=w-1;
+  while(y0<h&&row[y0]<tr)y0++;while(y1>y0&&row[y1]<tr)y1--;while(x0<w&&col[x0]<tc)x0++;while(x1>x0&&col[x1]<tc)x1--;
+  if(y0>=y1||x0>=x1||(x1-x0)<w*.2)return{x:0,y:0,w:1,h:1};
+  const px=w*.015,py=h*.012;x0=Math.max(0,x0-px);x1=Math.min(w,x1+px);y0=Math.max(0,y0-py);y1=Math.min(h,y1+py);
+  return{x:x0/w,y:y0/h,w:(x1-x0)/w,h:(y1-y0)/h}}
+function mkCanvas(cw,ch){const c=document.createElement('canvas');c.width=Math.max(1,Math.round(cw));c.height=Math.max(1,Math.round(ch));const x=c.getContext('2d',{willReadFrequently:true});x.fillStyle='#fff';x.fillRect(0,0,c.width,c.height);return[c,x]}
+const DPR=()=>Math.min(3,window.devicePixelRatio||1);
+// 整页模式
+async function pdfWhole(i){const seq=++pdfSeq;const pg=await R.doc.doc.getPage(i+1);const W=stage.clientWidth,H=stage.clientHeight,dpr=DPR();const v=pg.getViewport({scale:1});
+  const s=Math.min((W-16)/v.width,(H-8)/v.height);const vp=pg.getViewport({scale:s*dpr});const[c,x]=mkCanvas(vp.width,vp.height);await pg.render({canvasContext:x,viewport:vp}).promise;if(seq!==pdfSeq)return null;
+  c.style.width=c.width/dpr+'px';c.style.height=c.height/dpr+'px';return c}
+// 放大模式：每页裁边、按屏宽放大，记下空行
+function pcache(){return R.pc||(R.pc=new Map())}
+async function zpage(i){const C=pcache();if(C.has(i)){const e=C.get(i);C.delete(i);C.set(i,e);return e.p||(e.p)}
+  const e={};C.set(i,e);e.p=(async()=>{const pg=await R.doc.doc.getPage(i+1);const W=stage.clientWidth,dpr=DPR();const v=pg.getViewport({scale:1});
+    let bb=R.bbox[i];if(!bb){const ds=700/v.width;const vp=pg.getViewport({scale:ds});const[c,x]=mkCanvas(vp.width,vp.height);await pg.render({canvasContext:x,viewport:vp}).promise;bb=detectBox(x,c.width,c.height);c.width=c.height=0;R.bbox[i]=bb}
+    const cssW=W-20;let s=cssW/(bb.w*v.width);const maxH=12000/dpr;if(bb.h*v.height*s>maxH)s=maxH/(bb.h*v.height);
+    const vp=pg.getViewport({scale:s*dpr,offsetX:-bb.x*v.width*s*dpr,offsetY:-bb.y*v.height*s*dpr});
+    const[c,x]=mkCanvas(bb.w*v.width*s*dpr,bb.h*v.height*s*dpr);await pg.render({canvasContext:x,viewport:vp}).promise;
+    c.style.width=c.width/dpr+'px';c.style.height=c.height/dpr+'px';
+    const d=x.getImageData(0,0,c.width,c.height).data,w=c.width;const blank=new Uint8Array(c.height);
+    for(let y=0;y<c.height;y++){let n=0;for(let k=0;k<w;k+=2){const j=(y*w+k)*4;if(d[j]*.3+d[j+1]*.59+d[j+2]*.11<160)n++}blank[y]=n<=Math.max(1,w*.002)?1:0}
+    return{canvas:c,h:c.height,blank,cssW}})();
+  while(C.size>5){const k=C.keys().next().value;const old=C.get(k);C.delete(k);old.p.then(p=>{if(p&&p.canvas.parentNode==null){p.canvas.width=p.canvas.height=0}})}
+  return e.p}
+async function skipBlank(i,y){const n=R.doc.n;while(i<n){const pg=await zpage(i);while(y<pg.h&&pg.blank[y])y++;if(y<pg.h)return{i,y};i++;y=0}return null}
+async function layoutFwd(st){const dpr=DPR(),Hs=(stage.clientHeight-6)*dpr,n=R.doc.n;let remain=Hs,{i,y}=st;const segs=[];let next=null;
+  while(true){const pg=await zpage(i);const avail=pg.h-y;
+    if(avail<=remain){segs.push({i,y,h:avail});remain-=avail;if(i+1>=n){next=null;break}i++;y=0;remain-=8*dpr;if(remain<Hs*.06){next=await skipBlank(i,0);break}continue}
+    const low=segs.length?y:y+remain*.55;let cut=-1;for(let yy=Math.floor(y+remain);yy>low;yy--){if(pg.blank[yy]){cut=yy;break}}
+    if(cut<0)cut=segs.length?y:Math.floor(y+remain);if(cut>y)segs.push({i,y,h:cut-y});next=await skipBlank(i,cut);break}
+  return{segs,next}}
+async function layoutBack(st){const dpr=DPR(),Hs=(stage.clientHeight-6)*dpr;let remain=Hs,i=st.i,y=st.y;
+  while(true){if(y-remain>=0){const pg=await zpage(i);const cand=Math.floor(y-remain);let s0=cand;for(let yy=cand;yy<cand+remain*.45&&yy<y;yy++){if(pg.blank[yy]){s0=yy;break}}return await skipBlank(i,s0)||{i,y:s0}}
+    remain-=y+8*dpr;i--;if(i<0)return{i:0,y:0};const pg=await zpage(i);y=pg.h;if(remain<=0)return{i,y:pg.h-1}}}
+async function showZoom(){const seq=++pdfSeq;const L=await layoutFwd(R.zs);if(seq!==pdfSeq)return;R.znext=L.next;R.zsegs=L.segs;pdfc.classList.add('zoom');const dpr=DPR();
+  const box=document.createElement('div');box.className='clip';box.style.overflow='visible';
+  for(const g of L.segs){const pg=await zpage(g.i);const d=document.createElement('div');d.className='clip';d.style.width=pg.cssW+'px';d.style.height=Math.ceil(g.h/dpr)+'px';if(box.children.length)d.style.marginTop='8px';pg.canvas.style.marginTop=(-g.y/dpr)+'px';d.appendChild(pg.canvas);box.appendChild(d)}
+  if(seq!==pdfSeq)return;pdfc.innerHTML='';pdfc.appendChild(box);
+  const last=L.segs[L.segs.length-1];if(last&&last.i+1<R.doc.n)zpage(last.i+1)}
+async function pdfGo(i,frac){pdfSeq++;if(P.pdfMode==='page'){R.ch=i;R.zs={i,y:0};const c=await pdfWhole(i);if(!c)return;pdfc.classList.remove('zoom');pdfc.innerHTML='';const d=document.createElement('div');d.className='clip';d.appendChild(c);pdfc.appendChild(d);return}
+  const pg=await zpage(i);let y=Math.floor((frac||0)*pg.h);while(y>0&&!pg.blank[y])y--;R.zs=await skipBlank(i,y)||{i,y:0};R.ch=R.zs.i;R.hist=[];R.zfrac=R.zs.y/(await zpage(R.zs.i)).h;await showZoom()}
+async function zstat(){const pg=await zpage(R.zs.i);R.zfrac=R.zs.y/pg.h;status();save()}
+function pct(){if(!R.doc)return 0;if(R.doc.kind==='pdf'){if(P.pdfMode==='page')return (R.ch+1)/R.doc.n*100;return R.zsegs&&!R.znext?100:Math.min(100,(R.zs.i+(R.zfrac||0))/R.doc.n*100)}const tot=R.cum[R.cum.length-1];return Math.min(100,(R.cum[R.ch]+R.doc.weights[R.ch]*(R.page+1)/R.pages)/tot*100)}
 function status(){const pdf=R.doc.kind==='pdf';$('#rChap').textContent=pdf?R.book.title:(R.doc.chTitle[R.ch]||R.book.title);
-  $('#rPage').textContent=pdf?`${R.ch+1} / ${R.doc.n}`:`${R.page+1} / ${R.pages}`;const p=pct();$('#rPct').textContent=(p>=99.95?100:p<10?p.toFixed(1):Math.floor(p))+'%'}
-let saveT;function save(){clearTimeout(saveT);saveT=setTimeout(()=>{if(!R.book)return;R.book.pos={ch:R.ch,r:R.doc.kind==='pdf'?0:(R.pages>1?R.page/(R.pages-1):0)};R.book.percent=pct();R.book.lastRead=Date.now();DB.put(R.book)},250)}
+  $('#rPage').textContent=pdf?`第 ${R.ch+1} / ${R.doc.n} 页`:`${R.page+1} / ${R.pages}`;const p=pct();$('#rPct').textContent=(p>=99.95?100:p<10?p.toFixed(1):Math.floor(p))+'%'}
+let saveT;function save(){clearTimeout(saveT);saveT=setTimeout(()=>{if(!R.book)return;R.book.pos={ch:R.ch,r:R.doc.kind==='pdf'?(R.zfrac||0):(R.pages>1?R.page/(R.pages-1):0)};R.book.percent=pct();R.book.lastRead=Date.now();DB.put(R.book)},250)}
 async function swapAnim(dir,fn){const el=R.doc.kind==='pdf'?pdfc:flow;const base=R.doc.kind==='pdf'?0:-R.page*R.stride;
   el.style.transition='transform .16s ease-in,opacity .16s';el.style.transform=`translate3d(${base-dir*R.stride*.35}px,0,0)`;el.style.opacity='0';await sleep(160);
   await fn();const nb=R.doc.kind==='pdf'?0:-R.page*R.stride;el.style.transition='none';el.style.transform=`translate3d(${nb+dir*R.stride*.35}px,0,0)`;el.offsetWidth;
   el.style.transition='transform .22s cubic-bezier(.2,.7,.3,1),opacity .22s';el.style.transform=`translate3d(${nb}px,0,0)`;el.style.opacity='1'}
 async function turn(dir){if(R.busy||!R.doc)return;R.busy=true;try{
-  if(R.doc.kind==='pdf'){const n=R.ch+dir;if(n<0||n>=R.doc.n){toast(n<0?'已经是第一页':'已经是最后一页');pdfc.style.transition='transform .2s';pdfc.style.transform='none';return}await swapAnim(dir,()=>go(n));return}
+  if(R.doc.kind==='pdf'&&P.pdfMode!=='page'){if(dir>0){if(!R.znext){toast('已经是最后一页');pdfc.style.transition='transform .2s';pdfc.style.transform='none';R.book.percent=100;DB.put(R.book);return}const nx=R.znext;await swapAnim(1,async()=>{R.hist.push(R.zs);R.zs=nx;R.ch=nx.i;await showZoom();zstat()})}else{const first=await skipBlank(0,0);if(R.zs.i===0&&first&&R.zs.y<=first.y){toast('已经是第一页');pdfc.style.transition='transform .2s';pdfc.style.transform='none';return}await swapAnim(-1,async()=>{R.zs=R.hist.length?R.hist.pop():await layoutBack(R.zs);R.ch=R.zs.i;await showZoom();zstat()})}return}
+  if(R.doc.kind==='pdf'){const n=R.ch+dir;if(n<0||n>=R.doc.n){toast(n<0?'已经是第一页':'已经是最后一页');pdfc.style.transition='transform .2s';pdfc.style.transform='none';return}await swapAnim(dir,()=>go(n,dir>0?{}:{last:true}));return}
   const np=R.page+dir;
   if(np>=0&&np<R.pages){R.page=np;setX(-np*R.stride,true);status();save();return}
   const nc=R.ch+dir;if(nc<0||nc>=R.doc.spine.length){toast(nc<0?'已经是开头了':'全书完');setX(-R.page*R.stride,true);if(nc>=R.doc.spine.length){R.book.percent=100;DB.put(R.book)}return}
@@ -462,7 +512,9 @@ $('#themes').onclick=e=>{const b=e.target.closest('.sw');if(!b)return;P.theme=b.
 const LHS=[[1.6,'紧凑'],[1.85,'适中'],[2.1,'宽松']],FFS=[['sys','苹方'],['song','宋体'],['kai','楷体']];
 function chips(){$('#lhs').innerHTML=LHS.map(([v,n])=>`<button class="chip${P.lh==v?' on':''}" data-v="${v}">${n}</button>`).join('');$('#ffs').innerHTML=FFS.map(([v,n])=>`<button class="chip${P.ff===v?' on':''}" data-v="${v}">${n}</button>`).join('')}
 chips();
-async function relayout(){if(!R.doc||R.doc.kind==='pdf'){if(R.doc)await renderPdf();return}const r=R.pages>1?R.page/(R.pages-1):0;measure();R.pages=countPages();R.page=Math.round(r*(R.pages-1));setX(-R.page*R.stride);status();save()}
+function pdfChips(){$$('#pdfm .chip').forEach(b=>b.classList.toggle('on',b.dataset.v===P.pdfMode))}pdfChips();
+$('#pdfm').onclick=e=>{const b=e.target.closest('.chip');if(!b)return;P.pdfMode=b.dataset.v;savePref();pdfChips();relayout()};
+async function relayout(){if(!R.doc)return;if(R.doc.kind==='pdf'){const f=R.zfrac||0;R.pc=null;await go(R.ch,{ratio:f});return}const r=R.pages>1?R.page/(R.pages-1):0;measure();R.pages=countPages();R.page=Math.round(r*(R.pages-1));setX(-R.page*R.stride);status();save()}
 $('#lhs').onclick=e=>{const b=e.target.closest('.chip');if(!b)return;P.lh=+b.dataset.v;savePref();chips();applyLook();relayout()};
 $('#ffs').onclick=e=>{const b=e.target.closest('.chip');if(!b)return;P.ff=b.dataset.v;savePref();chips();applyLook();relayout()};
 $('#fsMinus').onclick=()=>{P.fs=Math.max(14,P.fs-1);savePref();applyLook();relayout()};
