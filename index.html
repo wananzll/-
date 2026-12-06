@@ -505,8 +505,7 @@ async function pickWiki(title){
     const self=pg.title;const all=[...root.querySelectorAll('a')].map(a=>({a,t:linkTitle(a)})).filter(x=>x.t&&x.t!==self);
     const uniq=(arr)=>{const s=new Set();return arr.filter(x=>!s.has(x.t)&&s.add(x.t))};
     let chap=uniq(all.filter(x=>x.t.startsWith(self+'/')));
-    if(chap.length<2){const listy=uniq(all.filter(x=>x.a.closest('li,td,dd,.ws-summary')));const ownText=(()=>{const c=root.cloneNode(true);c.querySelectorAll('li,td,dd,.ws-summary,table').forEach(n=>n.remove());return c.textContent.replace(/\s+/g,'').length})();
-      chap=listy.length>=3&&ownText<root.textContent.replace(/\s+/g,'').length*.7?listy:[]}
+    if(chap.length<2){const groups=new Map();all.forEach(x=>{const g=x.a.closest('ul,ol,table,dl,.ws-summary,.multicol');if(!g)return;if(!groups.has(g))groups.set(g,[]);groups.get(g).push(x)});let best=[];groups.forEach(v=>{const u=uniq(v);if(u.length>best.length)best=u});chap=best.length>=3?best:[]}
     const own=(()=>{const c=root.cloneNode(true);if(chap.length){chap.forEach(x=>{const li=x.a.closest('li,td,dd');if(li&&root.contains(x.a)){/* 去掉目录项 */}});c.querySelectorAll('li,td,dd,.ws-summary,table,ul,ol').forEach(n=>{if(n.querySelector('a'))n.remove()})}return c})();
     const ownLen=own.textContent.replace(/\s+/g,'').length;
     bz.close();
