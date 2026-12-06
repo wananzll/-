@@ -477,8 +477,9 @@ function openFind(){show('find');$$('#variant button').forEach(b=>b.classList.to
 $('#findBack').onclick=()=>{show('shelf');renderShelf()};
 $('#variant').onclick=e=>{const b=e.target.closest('button');if(!b)return;P.variant=b.dataset.v;savePref();$$('#variant button').forEach(x=>x.classList.toggle('on',x===b))};
 $('#fform').addEventListener('submit',async e=>{e.preventDefault();const q=$('#fq').value.trim();if(!q)return;$('#fq').blur();const box=$('#fres');box.innerHTML='<div class="empty">搜索中…</div>';
-  try{const j=await api({action:'query',list:'search',srsearch:q,srnamespace:0,srlimit:30,srwhat:'title'});let hits=j.query.search;
-    if(hits.length<5){const j2=await api({action:'query',list:'search',srsearch:q,srnamespace:0,srlimit:30});const seen=new Set(hits.map(h=>h.title));hits=hits.concat(j2.query.search.filter(h=>!seen.has(h.title)))}
+  try{const j=await api({action:'query',list:'search',srsearch:'intitle:'+q,srnamespace:0,srlimit:30});let hits=(j.query&&j.query.search)||[];
+    if(hits.length<5){const j2=await api({action:'query',list:'search',srsearch:q,srnamespace:0,srlimit:30});const seen=new Set(hits.map(h=>h.title));hits=hits.concat(((j2.query&&j2.query.search)||[]).filter(h=>!seen.has(h.title)))}
+    hits.sort((a,b)=>(b.title===q)-(a.title===q)||(a.title.includes('/')-b.title.includes('/')));
     hits=hits.filter(h=>!/\/第?[0-9０-９一二三四五六七八九十百]+[回章卷节]?$/.test(h.title)||!hits.some(x=>h.title.startsWith(x.title+'/')));
     if(!hits.length){box.innerHTML='<div class="empty"><b>没找到</b>换个说法试试，比如用繁体字或作者名。</div>';return}
     box.innerHTML=hits.map(h=>{const sn=new DOMParser().parseFromString(h.snippet||'','text/html').body.textContent;return `<button class="res" data-t="${esc(h.title)}"><b>${esc(h.title)}</b><span>${esc(sn.replace(/\s+/g,' ').trim())||'　'}</span></button>`}).join('')+'<div style="height:16px"></div>';
