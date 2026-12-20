@@ -4,7 +4,7 @@ const path = require('path');
 const fs = require('fs');
 
 const BASE = 260;                 // 页面按 260×260 排版，整体再按 zoom 放大
-let zoom = 1.5;                  // 默认 1.5 倍，右键菜单「大小」可改
+let zoom = 1.3;                  // 默认 1.3 倍，右键菜单「大小」可改
 let W = BASE * zoom, H = BASE * zoom;
 function setSizeVars(z) { zoom = z; W = Math.round(BASE * z); H = Math.round(BASE * z); }
 let win = null;
@@ -108,7 +108,7 @@ function buildMenu() {
     { label: '安静模式（不主动撒娇）', type: 'checkbox', checked: quiet, click: (m) => { quiet = m.checked; } },
     { label: '开机自动出现', type: 'checkbox', checked: app.getLoginItemSettings().openAtLogin,
       click: (m) => app.setLoginItemSettings({ openAtLogin: m.checked }) },
-    { label: '大小', submenu: [[1, '小'], [1.25, '中'], [1.5, '大'], [1.8, '特大']].map(([z, name]) => ({
+    { label: '大小', submenu: [[1, '小'], [1.3, '中'], [1.5, '大'], [1.8, '特大']].map(([z, name]) => ({
       label: name, type: 'radio', checked: Math.abs(z - zoom) < 0.01, click: () => resizeDog(z),
     })) },
     { label: '回到右下角', click: () => {
