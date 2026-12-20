@@ -7,7 +7,7 @@
     'walk1', 'walk2', 'walk3', 'walk4', 'sniff', 'shakeoff',
     'sidesleep', 'curl', 'chase', 'lick', 'rest', 'pant'];
   // 侧面图（按朝向翻转）；画里本来头朝左的在 dog.json 的 faceLeft 里写明
-  const SIDE = new Set(['playbow', 'stretch', 'walk1', 'walk2', 'walk3', 'walk4', 'sniff', 'shakeoff', 'sidesleep', 'lick', 'rest', 'chase', 'sleep', 'curl', 'run']);
+  const SIDE = new Set(['playbow', 'stretch', 'walk1', 'walk2', 'walk3', 'walk4', 'sniff', 'shakeoff', 'sidesleep', 'lick', 'rest', 'chase', 'sleep', 'curl', 'run', 'stand', 'crouch', 'liedown']);
   let faceLeft = new Set();
 
   // 连续动画帧（像走路那样一帧帧换图）：dog.json 的 frames 里列出有哪些
@@ -88,15 +88,58 @@
     setPose('sit', true);
   }
   // seq=true：连续帧之间直接换图，不淡入淡出、不弹一下
+  // ---------- 动作之间的自然衔接 ----------
+  // 姿势大类：坐 / 站 / 趴 / 仰躺。跨大类时按路线插过渡姿势（每张约 0.16 秒），不直接跳
+  const CLS = {
+    stand: /^(walk|run|sniff|shakeoff|chase|playbow|stretch|stand)/,
+    lie: /^(rest|lick|lie|sleep|curl|sidesleep)$/,
+    back: /^(belly|kick)/,
+  };
+  const cls = (p) => CLS.stand.test(p) ? 'stand' : CLS.lie.test(p) ? 'lie' : CLS.back.test(p) ? 'back' : 'sit';
+  const ROUTE = {
+    'stand>sit': ['stand', 'crouch'], 'sit>stand': ['crouch'],
+    'sit>lie': ['liedown'], 'lie>sit': ['liedown'],
+    'stand>lie': ['stand', 'crouch', 'liedown'], 'lie>stand': ['liedown', 'crouch'],
+    'sit>back': ['tipover'], 'back>sit': ['tipover'],
+    'stand>back': ['crouch', 'tipover'], 'back>stand': ['tipover', 'crouch'],
+    'lie>back': ['tipover'], 'back>lie': ['tipover'],
+  };
+  let bridge = null;               // { queue, target, next }
+  let zc = 1;
+
   function setPose(p, instant, seq) {
     p = has(p) ? p : 'sit';
+    if (bridge && !instant) { bridge.target = p; return; }      // 过渡中：只记下最后要去的姿势
     if (p === pose && !instant) return;
+    if (!instant && cls(p) !== cls(pose)) {
+      const route = (ROUTE[cls(pose) + '>' + cls(p)] || []).filter((b) => has(b) && b !== pose);
+      const fast = !!downAt || (act && act.name === 'follow');
+      // 先压低身体（约 0.12 秒），在最低点换图，再弹起来；有过渡姿势就一张张走过去
+      bridge = { queue: route, target: p, next: now + (fast ? 0.06 : 0.12), step: fast ? 0.09 : 0.16, dipAt: now, dip: fast ? 0.06 : 0.12 };
+      return;
+    }
+    showPose(p, instant, seq);
+  }
+  function stepBridge() {
+    if (!bridge || now < bridge.next) return;
+    bridge.dipAt = null;
+    if (bridge.queue.length) { showPose(bridge.queue.shift(), false, false, true); bridge.next = now + bridge.step; return; }
+    const t = bridge.target; bridge = null; showPose(t, false, false, true);
+  }
+
+  // 换图：新图盖在旧图上面淡入，旧图等新图出来再消失，不会出现两只半透明的狗
+  function showPose(p, instant, seq, bridging) {
     const from = pose;
     pose = p;
-    if (!instant && !seq && !from.startsWith('walk') && !p.startsWith('walk')) popAt = now;
+    if (bridging) { popAt = now; popRise = true; }                 // 从压低处弹起
+    else if (!instant && !seq && !from.startsWith('walk') && !p.startsWith('walk')) { popAt = now; popRise = false; }
+    const fade = instant || seq || bridging || p.startsWith('walk') || from.startsWith('walk') ? 0 : 0.14;
+    imgs[p].style.zIndex = String(++zc);
     for (const q of Object.keys(imgs)) {
-      imgs[q].style.transition = instant || seq || q.startsWith('walk') || pose.startsWith('walk') ? 'none' : '';
-      imgs[q].style.opacity = q === p ? '1' : '0';
+      const im = imgs[q];
+      if (q === p) { im.style.transition = fade ? `opacity ${fade}s ease-out` : 'none'; im.style.opacity = '1'; }
+      else if (q === from) { im.style.transition = fade ? `opacity 0s linear ${fade}s` : 'none'; im.style.opacity = '0'; }
+      else { im.style.transition = 'none'; im.style.opacity = '0'; }
     }
     const w = parseFloat(imgs[p].style.width) || 100;
     shadowEl.style.width = Math.round(w * 0.78) + 'px';
@@ -119,6 +162,7 @@
     return true;
   }
   const hasAnim = (name) => ANIM[name][0].some(has);
+  let popRise = false;
   let popAt = -9, nextBlink = 3, wagUntil = 0;
   let tailEl = null, tailAmp = 4, tailPhase = 0;
   // 尾巴：平时慢慢晃，你在旁边动鼠标或摸它时摇得又快又大，幅度渐变
@@ -327,7 +371,8 @@
       if (n === 'walk') {
         if (act.trot && hasAnim('run')) play('run', act.t, 'walk1');   // 偶尔小跑一段
         else setPose(['walk1', 'walk2', 'walk3', 'walk4'][Math.floor(act.t * 7) % 4]);
-        const dx = act.dir * act.speed * dt;
+        const ease = Math.max(0, Math.min(1, act.t / 0.3, (act.dur - act.t) / 0.3));   // 起步、停下都渐变
+        const dx = bridge ? 0 : act.dir * act.speed * ease * dt;
         act.acc = (act.acc || 0) + dx;
         if (Math.abs(act.acc) >= 1) { const m = Math.trunc(act.acc); act.acc -= m; host.moveBy(m); }
         if (act.blocked) act.t = act.dur;
@@ -458,9 +503,14 @@
       if (n === 'ball') ty = -Math.abs(Math.sin(t * 3)) * 3;
       if (n === 'pant') sy *= 1 + Math.sin(now * 16) * 0.008;
     }
+    // 跨大类换姿势前先压低身体
+    if (bridge && bridge.dipAt !== null) { const e = Math.min(1, (now - bridge.dipAt) / bridge.dip); sy *= 1 - 0.1 * e * e; sx *= 1 + 0.05 * e * e; }
     // 换动作时轻轻压一下再弹回，像真的落地、起身
     const k = (now - popAt) / 0.32;
-    if (k >= 0 && k < 1) { const e = Math.sin(k * Math.PI * 2) * (1 - k); sy *= 1 - 0.07 * e; sx *= 1 + 0.05 * e; }
+    if (k >= 0 && k < 1) {
+      if (popRise) { const e = Math.cos(k * Math.PI * 1.5) * (1 - k); sy *= 1 - 0.1 * e; sx *= 1 + 0.05 * e; }
+      else { const e = Math.sin(k * Math.PI * 2) * (1 - k); sy *= 1 - 0.07 * e; sx *= 1 + 0.05 * e; }
+    }
     const base = pose.replace(/\d+$/, '');
     const isSide = SIDE.has(pose) || SIDE.has(base);
     const left = faceLeft.has(pose) || faceLeft.has(base);
@@ -471,14 +521,14 @@
 
   // 省电：没在做动作、鼠标也不在旁边时，每秒只画约 12 次（呼吸够用）
   function calm() {
-    if (act || petting || downAt || now < wagUntil || now - popAt < 0.4) return false;
+    if (act || petting || downAt || bridge || now < wagUntil || now - popAt < 0.4) return false;
     return mouse.x < -60 || mouse.y < -60 || mouse.x > mouse.w + 60 || mouse.y > mouse.h + 60 || asleep;
   }
   function frame(t) {
     if (ready && calm() && t - last < 80) { requestAnimationFrame(frame); return; }
     const dt = Math.min(0.12, (t - last) / 1000);
     last = t; now += dt;
-    try { step(dt); updateTail(dt); } catch (e) { console.error(e); }
+    try { stepBridge(); step(dt); updateTail(dt); } catch (e) { console.error(e); }
     if (ready) render();
     requestAnimationFrame(frame);
   }
