@@ -41,13 +41,22 @@
   "shakeFramesPaw": "left",
   "tail": {
     "pivot": [
-      231.2,
-      220.6
+      228,
+      228
     ],
     "poses": [
       "sit",
       "pant1",
       "pant2"
     ]
+  },
+  "dx": {
+    "tilt": 23,
+    "pet": 26,
+    "yawn": 24,
+    "ball": 24,
+    "beg": 21,
+    "shake": 5,
+    "scratch": 7
   }
 }

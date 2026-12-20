@@ -82,12 +82,15 @@
       if (!has(p)) { im.style.display = 'none'; continue; }
       im.style.width = Math.round(im.naturalWidth * scale) + 'px';
       im.style.height = Math.round(im.naturalHeight * scale) + 'px';
+      im.style.marginLeft = Math.round(poseDx(p) * scale) + 'px';    // 左右对齐到坐姿的胸口
     }
     ready = true;
     sizeTail();
     setPose('sit', true);
   }
   // seq=true：连续帧之间直接换图，不淡入淡出、不弹一下
+  const poseDx = (p) => { const dx = meta.dx || {}; return dx[p] ?? dx[p.replace(/\d+$/, '')] ?? 0; };
+
   // ---------- 动作之间的自然衔接 ----------
   // 姿势大类：坐 / 站 / 趴 / 仰躺。跨大类时按路线插过渡姿势（每张约 0.16 秒），不直接跳
   const CLS = {
@@ -133,7 +136,7 @@
     pose = p;
     if (bridging) { popAt = now; popRise = true; }                 // 从压低处弹起
     else if (!instant && !seq && !from.startsWith('walk') && !p.startsWith('walk')) { popAt = now; popRise = false; }
-    const fade = instant || seq || bridging || p.startsWith('walk') || from.startsWith('walk') ? 0 : 0.14;
+    const fade = instant || seq || bridging || p.startsWith('walk') || from.startsWith('walk') || (cls(p) === 'sit' && cls(from) === 'sit') ? 0 : 0.14;
     imgs[p].style.zIndex = String(++zc);
     for (const q of Object.keys(imgs)) {
       const im = imgs[q];
@@ -164,7 +167,7 @@
   const hasAnim = (name) => ANIM[name][0].some(has);
   let popRise = false;
   let popAt = -9, nextBlink = 3, wagUntil = 0;
-  let tailEl = null, tailAmp = 4, tailPhase = 0;
+  let tailEl = null, tailAmp = 4, tailPhase = 0, tailWig = 0;
   // 尾巴：平时慢慢晃，你在旁边动鼠标或摸它时摇得又快又大，幅度渐变
   function updateTail(dt) {
     if (!tailEl) return;
@@ -172,11 +175,16 @@
     tailEl.style.opacity = show ? '1' : '0';
     if (!show) return;
     const excited = now < wagUntil || petting || (act && (act.name === 'pant' || act.name === 'hop'));
-    const target = excited ? 14 : asleep ? 0 : 4;
+    const target = excited ? 13 : asleep ? 0 : 4;
     tailAmp += (target - tailAmp) * Math.min(1, dt * 2.5);
-    const freq = 0.55 + (tailAmp - 4) / 10 * 2.2;          // 4°≈0.55 次/秒，14°≈2.75 次/秒
-    tailPhase += 2 * Math.PI * Math.max(0.3, freq) * dt;
-    tailEl.style.transform = `translateX(-50%) rotate(${(tailAmp * Math.sin(tailPhase)).toFixed(2)}deg)`;
+    const k = Math.max(0, (tailAmp - 4) / 9);                // 0 = 平时，1 = 兴奋
+    tailPhase += 2 * Math.PI * (0.55 + k * 2.2) * dt;        // 平时约 0.55 次/秒，兴奋约 2.75 次/秒
+    const sn = Math.sin(tailPhase);
+    tailWig = sn * k;
+    // 尾巴往外甩的角度大、往身体里收的角度小（不然尾巴根会露出切口）
+    const ang = -(2 + 5 * k) + tailAmp * sn;
+    const sc = 1 + 0.06 * sn * k;
+    tailEl.style.transform = `translateX(-50%) rotate(${ang.toFixed(2)}deg) scale(${sc.toFixed(3)})`;
   }
 
   // ---------- 小特效 ----------
@@ -221,7 +229,7 @@
   function dogBox() {
     const im = imgs[pose];
     const w = parseFloat(im.style.width) || 100, h = parseFloat(im.style.height) || 100;
-    const cx = mouse.w / 2, bottom = mouse.h - 22;
+    const cx = mouse.w / 2 + poseDx(pose) * scale, bottom = mouse.h - 22;
     return { x0: cx - w / 2, x1: cx + w / 2, y0: bottom - h, y1: bottom, w, h, cx };
   }
   function sitBox() {
@@ -503,6 +511,7 @@
       if (n === 'ball') ty = -Math.abs(Math.sin(t * 3)) * 3;
       if (n === 'pant') sy *= 1 + Math.sin(now * 16) * 0.008;
     }
+    if (tailEl && tailEl.style.opacity === '1') rot += tailWig * 1.2;   // 摇尾巴时屁股跟着轻扭
     // 跨大类换姿势前先压低身体
     if (bridge && bridge.dipAt !== null) { const e = Math.min(1, (now - bridge.dipAt) / bridge.dip); sy *= 1 - 0.1 * e * e; sx *= 1 + 0.05 * e * e; }
     // 换动作时轻轻压一下再弹回，像真的落地、起身
