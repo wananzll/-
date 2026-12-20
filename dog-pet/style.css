@@ -1,0 +1,18 @@
+html, body { margin: 0; padding: 0; background: transparent; overflow: hidden; user-select: none;
+  -webkit-user-select: none; cursor: default; }
+#stage { position: absolute; inset: 0; }
+#dog { position: absolute; left: 0; right: 0; bottom: 18px; height: 220px; transform-origin: 50% 100%; }
+#dog img { position: absolute; bottom: 0; left: 50%; transform: translateX(-50%); transition: opacity .28s ease;
+  pointer-events: none; image-rendering: auto; }
+#shadow { position: absolute; left: 50%; bottom: 12px; width: 100px; height: 12px; margin-left: -50px;
+  background: radial-gradient(ellipse at center, rgba(120,90,60,.22), rgba(120,90,60,0) 70%); transition: width .3s, margin .3s; }
+#fx { position: absolute; inset: 0; pointer-events: none; overflow: visible; }
+.heart, .zz, .spark { position: absolute; pointer-events: none; will-change: transform, opacity; }
+.heart svg { display: block; }
+.zz { font: italic 600 18px "Kaiti SC", "STKaiti", "PingFang SC", serif; color: #8a9bb8; }
+.spark { font: 600 20px "PingFang SC", sans-serif; color: #e0a24a; }
+#bubble { position: absolute; left: 50%; top: 18px; transform: translateX(-50%) scale(.9); opacity: 0;
+  background: rgba(255,252,246,.96); color: #6b5440; border-radius: 14px; padding: 6px 12px;
+  font: 14px "Kaiti SC", "STKaiti", "PingFang SC", serif; white-space: nowrap;
+  box-shadow: 0 2px 8px rgba(110,80,50,.15); transition: opacity .35s, transform .35s; pointer-events: none; }
+#bubble.show { opacity: 1; transform: translateX(-50%) scale(1); }

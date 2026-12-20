@@ -1,0 +1,10 @@
+{
+  "name": "liaoliao-dog",
+  "productName": "了了的狗狗",
+  "version": "0.1.0",
+  "description": "水彩小狗桌宠",
+  "main": "main.js",
+  "license": "MIT",
+  "scripts": { "start": "electron ." },
+  "devDependencies": { "electron": "^33.0.0" }
+}
