@@ -7,8 +7,22 @@
     'walk1', 'walk2', 'walk3', 'walk4', 'sniff', 'shakeoff',
     'sidesleep', 'curl', 'chase', 'lick', 'rest', 'pant'];
   // 侧面图（按朝向翻转）；画里本来头朝左的在 dog.json 的 faceLeft 里写明
-  const SIDE = new Set(['playbow', 'stretch', 'walk1', 'walk2', 'walk3', 'walk4', 'sniff', 'shakeoff', 'sidesleep', 'lick', 'rest', 'chase', 'sleep', 'curl']);
+  const SIDE = new Set(['playbow', 'stretch', 'walk1', 'walk2', 'walk3', 'walk4', 'sniff', 'shakeoff', 'sidesleep', 'lick', 'rest', 'chase', 'sleep', 'curl', 'run']);
   let faceLeft = new Set();
+
+  // 连续动画帧（像走路那样一帧帧换图）：dog.json 的 frames 里列出有哪些
+  const ANIM = {
+    wag: [['wag1', 'wag2', 'wag3', 'wag2'], 6],          // 坐着摇尾巴
+    pant: [['pant1', 'pant2'], 5],                        // 哈气
+    run: [['run1', 'run2', 'run3'], 10],          // 小跑
+    scratch: [['scratch1', 'scratch2', 'scratch3', 'scratch2'], 9],               // 后腿挠耳朵
+    shakeoff: [['shakeoff1', 'shakeoff2', 'shakeoff3', 'shakeoff2'], 11],
+    kick: [['kick1', 'kick2', 'kick3', 'kick2'], 5],      // 露肚皮蹬腿
+    shake: [['shake2', 'shake3'], 3],                     // 握手：伸爪后上下晃
+    chase: [['chase1', 'chase2', 'chase3', 'chase4'], 7], // 追尾巴转圈
+    rub: [['rub1', 'rub2'], 3],                           // 被摸时蹭手
+  };
+  let FRAMES = [];
 
   const dogEl = document.getElementById('dog');
   const fxEl = document.getElementById('fx');
@@ -31,8 +45,11 @@
     faceLeft = new Set(meta.faceLeft || []);
     ready = false;
     dogEl.innerHTML = '';
-    let pending = POSES.length;
-    for (const p of POSES) {
+    FRAMES = (meta.frames || []).filter((f) => !POSES.includes(f));
+    for (const k of Object.keys(imgs)) delete imgs[k];
+    const ALL = POSES.concat(FRAMES);
+    let pending = ALL.length;
+    for (const p of ALL) {
       const im = new Image();
       im.style.opacity = '0';
       im.onload = im.onerror = () => { if (--pending === 0) layout(); };
@@ -43,7 +60,7 @@
   }
   function layout() {
     scale = SIT_H / (imgs.sit.naturalHeight || SIT_H);
-    for (const p of POSES) {
+    for (const p of Object.keys(imgs)) {
       const im = imgs[p];
       if (!has(p)) { im.style.display = 'none'; continue; }
       im.style.width = Math.round(im.naturalWidth * scale) + 'px';
@@ -52,13 +69,15 @@
     ready = true;
     setPose('sit', true);
   }
-  function setPose(p, instant) {
+  // seq=true：连续帧之间直接换图，不淡入淡出、不弹一下
+  function setPose(p, instant, seq) {
     p = has(p) ? p : 'sit';
     if (p === pose && !instant) return;
+    const from = pose;
     pose = p;
-    for (const q of POSES) {
-      if (!imgs[q]) continue;
-      imgs[q].style.transition = instant || q.startsWith('walk') || pose.startsWith('walk') ? 'none' : '';
+    if (!instant && !seq && !from.startsWith('walk') && !p.startsWith('walk')) popAt = now;
+    for (const q of Object.keys(imgs)) {
+      imgs[q].style.transition = instant || seq || q.startsWith('walk') || pose.startsWith('walk') ? 'none' : '';
       imgs[q].style.opacity = q === p ? '1' : '0';
     }
     const w = parseFloat(imgs[p].style.width) || 100;
@@ -72,6 +91,17 @@
     paperEl.style.height = Math.round(ph) + 'px';
     paperEl.style.marginLeft = -Math.round(pw / 2) + 'px';
   }
+
+  // 播放一段连续帧；没画这段帧时退回单张图
+  function play(name, t, fallback) {
+    const [fr, fps] = ANIM[name];
+    const av = fr.filter(has);
+    if (!av.length) { setPose(fallback); return false; }
+    setPose(av[Math.floor(t * fps) % av.length], false, true);
+    return true;
+  }
+  const hasAnim = (name) => ANIM[name][0].some(has);
+  let popAt = -9, nextBlink = 3, wagUntil = 0;
 
   // ---------- 小特效 ----------
   const HEART = '<svg width="16" height="14" viewBox="0 0 18 16"><path d="M9 15C4 11 1 8.4 1 5.2 1 2.8 2.9 1 5.1 1 6.6 1 8 1.8 9 3.1 10 1.8 11.4 1 12.9 1 15.1 1 17 2.8 17 5.2 17 8.4 14 11 9 15z" fill="#f2a0a8" fill-opacity=".9"/></svg>';
@@ -144,7 +174,7 @@
     pet: {},
     belly: { enter: () => { setPose('belly'); floatFx('heart', mouse.w / 2 - 8, 120); } },
     roll: { enter: () => setPose('sit') },
-    shake: { enter: (a) => { flipFront = (meta.pawSide === 'right') === (a.side > 0) ? 1 : -1; setPose('shake'); say('握手！', 1500); } },
+    shake: { enter: (a) => { flipFront = (meta.pawSide === 'right') === (a.side > 0) ? 1 : -1; setPose(pick('shake1', 'shake')); say('握手！', 1500); } },
     beg: { enter: () => { setPose('beg'); say('拜托拜托～', 1800); } },
     playbow: { enter: (a) => { facing = a.dir || facing; setPose('playbow'); say(a.msg || '来玩嘛！', 1800); } },
     stretch: { enter: () => setPose('stretch') },
@@ -223,7 +253,8 @@
     for (const [n, w] of table) { r -= w; if (r <= 0) { name = n; break; } }
     if (name === 'walk') {
       const dir = Math.random() < 0.5 ? -1 : 1;
-      start('walk', 2 + Math.random() * 4, { dir, speed: 38 + Math.random() * 20, next: Math.random() < 0.4 ? ['sniff', 2.2] : null });
+      const trot = Math.random() < 0.3;
+      start('walk', trot ? 1.2 + Math.random() * 1.5 : 2 + Math.random() * 4, { dir, trot, speed: trot ? 110 : 38 + Math.random() * 20, next: Math.random() < 0.4 ? ['sniff', 2.2] : null });
     } else if (name === 'sniff') start('sniff', 2.5);
     else if (name === 'scratch') start('scratch', 2.2);
     else if (name === 'yawn') start('yawn', 1.6);
@@ -262,8 +293,8 @@
       act.t += dt;
       const n = act.name;
       if (n === 'walk') {
-        const cyc = Math.floor(act.t * 7) % 4;
-        setPose(['walk1', 'walk2', 'walk3', 'walk4'][cyc]);
+        if (act.trot && hasAnim('run')) play('run', act.t, 'walk1');   // 偶尔小跑一段
+        else setPose(['walk1', 'walk2', 'walk3', 'walk4'][Math.floor(act.t * 7) % 4]);
         const dx = act.dir * act.speed * dt;
         act.acc = (act.acc || 0) + dx;
         if (Math.abs(act.acc) >= 1) { const m = Math.trunc(act.acc); act.acc -= m; host.moveBy(m); }
@@ -274,12 +305,18 @@
         const gx = mouse.x - mouse.w / 2;
         if (Math.abs(gx) > 40) {
           facing = gx > 0 ? 1 : -1;
-          setPose(['walk1', 'walk2', 'walk3', 'walk4'][Math.floor(act.t * 9) % 4]);
-          act.acc = (act.acc || 0) + facing * 90 * dt;
+          if (!play('run', act.t, 'walk1')) setPose(['walk1', 'walk2', 'walk3', 'walk4'][Math.floor(act.t * 9) % 4]);
+          act.acc = (act.acc || 0) + facing * (hasAnim('run') ? 130 : 90) * dt;
           if (Math.abs(act.acc) >= 1) { const m = Math.trunc(act.acc); act.acc -= m; host.moveBy(m); }
         } else { setPose(pick('pant', 'sit')); if (act.t > 2) act.t = act.dur; }
       }
-      if (n === 'roll' && act.t > 0.55 && pose !== 'belly') setPose('belly');
+      if (n === 'roll' && act.t > 0.55 && act.t <= 0.85 && pose !== 'belly') setPose('belly');
+      if (n === 'roll' && act.t > 0.85 || n === 'belly') play('kick', act.t, 'belly');
+      if (n === 'pant' || (n === 'hop' && act.t > 0.5)) play('pant', act.t, 'pant');
+      if (n === 'scratch') play('scratch', act.t, 'scratch');
+      if (n === 'shakeoff') play('shakeoff', act.t, 'shakeoff');
+      if (n === 'shake' && act.t > 0.35 && act.t < act.dur - 0.3) play('shake', act.t, 'shake');
+      if (n === 'chase') play('chase', act.t, 'chase');
       if (n === 'belly' || (n === 'roll' && act.t > 0.55)) {
         if (overDog && moved) {
           if (now > nextHeart) { nextHeart = now + 0.7; floatFx('heart', mouse.x - 8, mouse.y - 18); }
@@ -333,11 +370,21 @@
     if (!wantPet && petting) { petting = false; setPose('sit'); }
     if (petting) {
       happy += dt;
+      if (hasAnim('rub')) play('rub', happy, 'pet');
       if (now > nextHeart) { nextHeart = now + 1.2; floatFx('heart', sb.cx - 8 + (Math.random() - 0.5) * 36, sb.y0 - 4); }
       if (happy > 5) { happy = 0; start('belly', 5); say('肚肚也要摸～', 2200); return; }
       return;
     }
     happy = Math.max(0, happy - dt * 0.1);
+
+    // —— 坐着时：你在旁边动鼠标它就摇尾巴，平时会眨眼 ——
+    if (moved && dist < 200) wagUntil = now + 1.8;
+    if (pose === 'sit' || ANIM.wag[0].includes(pose) || pose === 'blink') {
+      let p = now < wagUntil && hasAnim('wag') ? ANIM.wag[0].filter(has)[Math.floor(now * ANIM.wag[1]) % ANIM.wag[0].filter(has).length] : 'sit';
+      if (now > nextBlink + 0.16) nextBlink = now + 2.5 + Math.random() * 4.5;
+      else if (now > nextBlink && has('blink') && p === 'sit') p = 'blink';
+      setPose(p, false, true);
+    }
 
     // —— 自己找点事做 ——
     if (now > nextIdle) {
@@ -364,19 +411,28 @@
         else if (t < 0.85) rot = 200 + ((t - 0.55) / 0.3) * 160;
         else rot = Math.sin(now * 7) * 4;
       }
-      if (n === 'belly') rot = Math.sin(now * 7) * 4;
+      if (n === 'belly') rot = Math.sin(now * 7) * (hasAnim('kick') ? 1.5 : 4);
       if (n === 'shake') rot = (t > 0.3 && t < act.dur - 0.4 ? Math.sin(t * 14) * 3 : 0);
       if (n === 'beg') ty = -Math.abs(Math.sin(t * 6)) * 7;
-      if (n === 'walk' || n === 'follow') ty = -Math.abs(Math.sin(t * 14)) * 2.5;
-      if (n === 'shakeoff') { tx = Math.sin(t * 60) * 2.5; rot = Math.sin(t * 50) * 3; }
+      if (n === 'walk' || n === 'follow') {
+        const running = pose.startsWith('run');
+        ty = running ? -Math.abs(Math.sin(t * Math.PI / 0.3)) * 6 : -Math.abs(Math.sin(t * 14)) * 2.5;
+      }
+      if (n === 'shakeoff') { const a = hasAnim('shakeoff') ? 0.5 : 1; tx = Math.sin(t * 60) * 2.5 * a; rot = Math.sin(t * 50) * 3 * a; }
       if (n === 'scratch') ty = Math.sin(t * 40) * 1.2;
-      if (n === 'chase') { facing = Math.floor(t / 0.32) % 2 ? -1 : 1; ty = -Math.abs(Math.sin(t * Math.PI / 0.32)) * 4; }
+      if (n === 'chase' && !hasAnim('chase')) { facing = Math.floor(t / 0.32) % 2 ? -1 : 1; ty = -Math.abs(Math.sin(t * Math.PI / 0.32)) * 4; }
       if (n === 'playbow') { rot = Math.sin(t * 10) * 1.5; }
       if (n === 'tilt') rot = Math.sin(Math.min(1, t / 0.4) * Math.PI / 2) * -2;
       if (n === 'ball') ty = -Math.abs(Math.sin(t * 3)) * 3;
       if (n === 'pant') sy *= 1 + Math.sin(now * 16) * 0.008;
     }
-    const flip = SIDE.has(pose) ? facing * (faceLeft.has(pose) ? -1 : 1) : (pose === 'shake' ? flipFront : 1);
+    // 换动作时轻轻压一下再弹回，像真的落地、起身
+    const k = (now - popAt) / 0.32;
+    if (k >= 0 && k < 1) { const e = Math.sin(k * Math.PI * 2) * (1 - k); sy *= 1 - 0.07 * e; sx *= 1 + 0.05 * e; }
+    const base = pose.replace(/\d+$/, '');
+    const isSide = SIDE.has(pose) || SIDE.has(base);
+    const left = faceLeft.has(pose) || faceLeft.has(base);
+    const flip = isSide ? facing * (left ? -1 : 1) : (base === 'shake' ? flipFront : 1);
     dogEl.style.transformOrigin = act && (act.name === 'roll' && act.t < 0.85) ? '50% 70%' : '50% 100%';
     dogEl.style.transform = `translate(${tx}px,${ty}px) rotate(${rot}deg) scale(${sx * flip}, ${sy})`;
   }

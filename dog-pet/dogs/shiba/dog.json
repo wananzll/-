@@ -14,5 +14,31 @@
     "rest",
     "sleep",
     "curl"
+  ],
+  "frames": [
+    "wag1",
+    "wag2",
+    "wag3",
+    "pant1",
+    "pant2",
+    "run1",
+    "run2",
+    "run3",
+    "scratch1",
+    "scratch2",
+    "scratch3",
+    "shakeoff1",
+    "shakeoff2",
+    "shakeoff3",
+    "kick1",
+    "kick2",
+    "kick3",
+    "shake1",
+    "shake2",
+    "shake3",
+    "chase1",
+    "chase2",
+    "chase3",
+    "chase4"
   ]
 }
