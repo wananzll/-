@@ -19,6 +19,7 @@ function loadState() {
 }
 function saveState(patch) {
   const s = Object.assign(loadState(), patch);
+  if ('x' in patch) s.zoom = zoom;   // 位置总是和当时的大小一起记
   try { fs.mkdirSync(path.dirname(statePath()), { recursive: true }); fs.writeFileSync(statePath(), JSON.stringify(s)); } catch {}
 }
 
