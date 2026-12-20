@@ -144,7 +144,6 @@ ipcMain.on('context-menu', () => buildMenu().popup({ window: win }));
 app.whenReady().then(() => {
   if (process.platform === 'darwin' && app.dock) app.dock.hide();
   const st = loadState();
-  if (!st.loginSet) { app.setLoginItemSettings({ openAtLogin: true }); saveState({ loginSet: true }); }
   createWindow();
   try {
     const icon = nativeImage.createFromPath(path.join(__dirname, 'trayTemplate.png'));
