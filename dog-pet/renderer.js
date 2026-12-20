@@ -175,16 +175,15 @@
     tailEl.style.opacity = show ? '1' : '0';
     if (!show) return;
     const excited = now < wagUntil || petting || (act && (act.name === 'pant' || act.name === 'hop'));
-    const target = excited ? 13 : asleep ? 0 : 4;
+    const target = excited ? 18 : asleep ? 0 : 5;
     tailAmp += (target - tailAmp) * Math.min(1, dt * 2.5);
-    const k = Math.max(0, (tailAmp - 4) / 9);                // 0 = 平时，1 = 兴奋
+    const k = Math.max(0, (tailAmp - 5) / 13);                // 0 = 平时，1 = 兴奋
     tailPhase += 2 * Math.PI * (0.55 + k * 2.2) * dt;        // 平时约 0.55 次/秒，兴奋约 2.75 次/秒
     const sn = Math.sin(tailPhase);
     tailWig = sn * k;
     // 尾巴往外甩的角度大、往身体里收的角度小（不然尾巴根会露出切口）
-    const ang = -(2 + 5 * k) + tailAmp * sn;
-    const sc = 1 + 0.06 * sn * k;
-    tailEl.style.transform = `translateX(-50%) rotate(${ang.toFixed(2)}deg) scale(${sc.toFixed(3)})`;
+    const ang = -(2 + 2 * k) + tailAmp * sn;
+    tailEl.style.transform = `translateX(-50%) rotate(${ang.toFixed(2)}deg)`;
   }
 
   // ---------- 小特效 ----------

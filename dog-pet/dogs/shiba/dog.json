@@ -41,8 +41,8 @@
   "shakeFramesPaw": "left",
   "tail": {
     "pivot": [
-      228,
-      228
+      212,
+      240
     ],
     "poses": [
       "sit",
