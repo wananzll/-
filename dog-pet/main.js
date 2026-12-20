@@ -3,7 +3,10 @@ const { app, BrowserWindow, screen, ipcMain, Menu, Tray, powerMonitor, nativeIma
 const path = require('path');
 const fs = require('fs');
 
-const W = 260, H = 260;
+const BASE = 260;                 // 页面按 260×260 排版，整体再按 zoom 放大
+let zoom = 1.5;                  // 默认 1.5 倍，右键菜单「大小」可改
+let W = BASE * zoom, H = BASE * zoom;
+function setSizeVars(z) { zoom = z; W = Math.round(BASE * z); H = Math.round(BASE * z); }
 let win = null;
 let tray = null;
 let ignoring = true;
@@ -47,9 +50,14 @@ function sendDog(name) {
 
 function createWindow() {
   const st = loadState();
+  const oldZoom = Number.isFinite(st.zoom) ? st.zoom : 1;   // 老版本存的位置是 1 倍大小
+  setSizeVars(Number.isFinite(st.zoom) ? st.zoom : zoom);
   const wa = screen.getPrimaryDisplay().workArea;
-  const x = Number.isFinite(st.x) ? st.x : wa.x + wa.width - W - 40;
-  const y = Number.isFinite(st.y) ? st.y : wa.y + wa.height - H;
+  const oldSide = Math.round(BASE * oldZoom);
+  let x = Number.isFinite(st.x) ? st.x + Math.round((oldSide - W) / 2) : wa.x + wa.width - W - 40;
+  let y = Number.isFinite(st.y) ? st.y + (oldSide - H) : wa.y + wa.height - H;
+  y = Math.min(y, wa.y + wa.height - H);
+  x = Math.max(wa.x - Math.round(W * 0.25), Math.min(x, wa.x + wa.width - Math.round(W * 0.75)));
   win = new BrowserWindow({
     width: W, height: H, x, y,
     transparent: true, frame: false, resizable: false, hasShadow: false,
@@ -61,7 +69,7 @@ function createWindow() {
   win.setVisibleOnAllWorkspaces(true, { visibleOnFullScreen: false });
   win.setIgnoreMouseEvents(true, { forward: true });
   win.loadFile('index.html');
-  win.webContents.on('did-finish-load', () => sendDog(todaysDog()));
+  win.webContents.on('did-finish-load', () => { win.webContents.setZoomFactor(zoom); sendDog(todaysDog()); });
 
   // 鼠标位置 & 空闲时间，每秒 30 次
   setInterval(() => {
@@ -72,7 +80,7 @@ function createWindow() {
       win.setPosition(Math.round(p.x - drag.dx), Math.round(p.y - drag.dy));
     }
     win.webContents.send('tick', {
-      x: p.x - b.x, y: p.y - b.y, w: b.width, h: b.height,
+      x: (p.x - b.x) / zoom, y: (p.y - b.y) / zoom, w: b.width / zoom, h: b.height / zoom,
       idle: powerMonitor.getSystemIdleTime(), quiet, edge,
       hour: new Date().getHours(), minute: new Date().getMinutes(),
     });
@@ -100,6 +108,9 @@ function buildMenu() {
     { label: '安静模式（不主动撒娇）', type: 'checkbox', checked: quiet, click: (m) => { quiet = m.checked; } },
     { label: '开机自动出现', type: 'checkbox', checked: app.getLoginItemSettings().openAtLogin,
       click: (m) => app.setLoginItemSettings({ openAtLogin: m.checked }) },
+    { label: '大小', submenu: [[1, '小'], [1.25, '中'], [1.5, '大'], [1.8, '特大']].map(([z, name]) => ({
+      label: name, type: 'radio', checked: Math.abs(z - zoom) < 0.01, click: () => resizeDog(z),
+    })) },
     { label: '回到右下角', click: () => {
       const wa = screen.getPrimaryDisplay().workArea;
       win.setPosition(wa.x + wa.width - W - 40, wa.y + wa.height - H); saveState({ x: undefined, y: undefined });
@@ -124,6 +135,18 @@ ipcMain.on('drag-end', () => {
   const b = win.getBounds();
   saveState({ x: b.x, y: b.y });
 });
+// 换大小：底边中点不动
+function resizeDog(z) {
+  const b = win.getBounds();
+  const cx = b.x + b.width / 2, bottom = b.y + b.height;
+  setSizeVars(z);
+  win.setResizable(true);
+  win.setBounds({ x: Math.round(cx - W / 2), y: Math.round(bottom - H), width: W, height: H });
+  win.setResizable(false);
+  win.webContents.setZoomFactor(z);
+  saveState({ zoom: z, x: Math.round(cx - W / 2), y: Math.round(bottom - H) });
+}
+
 // 狗狗自己溜达：横向挪窗口，碰到屏幕边就告诉页面
 let edge = 0, saveTimer = null;
 ipcMain.on('move-by', (_e, dx) => {
@@ -131,7 +154,7 @@ ipcMain.on('move-by', (_e, dx) => {
   const b = win.getBounds();
   const wa = screen.getDisplayMatching(b).workArea;
   const minX = wa.x - Math.round(W * 0.25), maxX = wa.x + wa.width - Math.round(W * 0.75);
-  let nx = Math.round(b.x + dx);
+  let nx = Math.round(b.x + dx * zoom);
   edge = 0;
   if (nx <= minX) { nx = minX; edge = -1; }
   if (nx >= maxX) { nx = maxX; edge = 1; }
