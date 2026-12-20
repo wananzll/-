@@ -73,7 +73,7 @@ function createWindow() {
     }
     win.webContents.send('tick', {
       x: p.x - b.x, y: p.y - b.y, w: b.width, h: b.height,
-      idle: powerMonitor.getSystemIdleTime(), quiet,
+      idle: powerMonitor.getSystemIdleTime(), quiet, edge,
       hour: new Date().getHours(), minute: new Date().getMinutes(),
     });
   }, 33);
@@ -123,6 +123,21 @@ ipcMain.on('drag-end', () => {
   drag = null;
   const b = win.getBounds();
   saveState({ x: b.x, y: b.y });
+});
+// 狗狗自己溜达：横向挪窗口，碰到屏幕边就告诉页面
+let edge = 0, saveTimer = null;
+ipcMain.on('move-by', (_e, dx) => {
+  if (!win || drag || !Number.isFinite(dx)) return;
+  const b = win.getBounds();
+  const wa = screen.getDisplayMatching(b).workArea;
+  const minX = wa.x - Math.round(W * 0.25), maxX = wa.x + wa.width - Math.round(W * 0.75);
+  let nx = Math.round(b.x + dx);
+  edge = 0;
+  if (nx <= minX) { nx = minX; edge = -1; }
+  if (nx >= maxX) { nx = maxX; edge = 1; }
+  if (nx !== b.x) win.setPosition(nx, b.y);
+  clearTimeout(saveTimer);
+  saveTimer = setTimeout(() => { const c = win.getBounds(); saveState({ x: c.x, y: c.y }); }, 1500);
 });
 ipcMain.on('context-menu', () => buildMenu().popup({ window: win }));
 

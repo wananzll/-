@@ -2,29 +2,40 @@
 (function () {
   'use strict';
   const SIT_H = 120;               // 坐着时的高度（像素），想再小改这里
-  const POSES = ['sit', 'pet', 'belly', 'shake', 'beg', 'sleep'];
+  const POSES = ['sit', 'pet', 'belly', 'shake', 'beg', 'sleep',
+    'tilt', 'playbow', 'stretch', 'scratch', 'yawn', 'ball',
+    'walk1', 'walk2', 'walk3', 'walk4', 'sniff', 'shakeoff',
+    'sidesleep', 'curl', 'chase', 'lick', 'rest', 'pant'];
+  // 侧面图（按朝向翻转）；画里本来头朝左的在 dog.json 的 faceLeft 里写明
+  const SIDE = new Set(['playbow', 'stretch', 'walk1', 'walk2', 'walk3', 'walk4', 'sniff', 'shakeoff', 'sidesleep', 'lick', 'rest', 'chase', 'sleep', 'curl']);
+  let faceLeft = new Set();
+
   const dogEl = document.getElementById('dog');
   const fxEl = document.getElementById('fx');
   const shadowEl = document.getElementById('shadow');
   const bubbleEl = document.getElementById('bubble');
+  const host = window.dogHost;
 
   const imgs = {};
-  let scale = 1;
-  let meta = {};
-  let pose = 'sit';
-  let mirror = 1;                  // 1 原样，-1 左右翻转
-  let ready = false;
+  let scale = 1, meta = {}, pose = 'sit', ready = false;
+  let facing = 1;                  // 侧面图：1 朝右，-1 朝左
+  let flipFront = 1;               // 正面图的左右翻转（握手换爪）
 
-  // ---------- 载入狗狗 ----------
+  const has = (p) => imgs[p] && imgs[p].naturalWidth > 0;
+  const pick = (...ps) => ps.find(has) || 'sit';
+
+  // ---------- 载入 ----------
   function loadDog(d) {
     meta = d.meta || {};
+    faceLeft = new Set(meta.faceLeft || []);
+    ready = false;
     dogEl.innerHTML = '';
     let pending = POSES.length;
     for (const p of POSES) {
       const im = new Image();
-      im.src = d.dir + '/' + p + '.png';
-      im.style.opacity = p === 'sit' ? '1' : '0';
+      im.style.opacity = '0';
       im.onload = im.onerror = () => { if (--pending === 0) layout(); };
+      im.src = d.dir + '/' + p + '.png';
       dogEl.appendChild(im);
       imgs[p] = im;
     }
@@ -33,23 +44,29 @@
     scale = SIT_H / (imgs.sit.naturalHeight || SIT_H);
     for (const p of POSES) {
       const im = imgs[p];
-      im.style.width = Math.round((im.naturalWidth || 100) * scale) + 'px';
-      im.style.height = Math.round((im.naturalHeight || 100) * scale) + 'px';
+      if (!has(p)) { im.style.display = 'none'; continue; }
+      im.style.width = Math.round(im.naturalWidth * scale) + 'px';
+      im.style.height = Math.round(im.naturalHeight * scale) + 'px';
     }
     ready = true;
-    setPose('sit');
+    setPose('sit', true);
   }
-  function setPose(p) {
-    if (!imgs[p]) return;
+  function setPose(p, instant) {
+    p = has(p) ? p : 'sit';
+    if (p === pose && !instant) return;
     pose = p;
-    for (const q of POSES) imgs[q].style.opacity = q === p ? '1' : '0';
+    for (const q of POSES) {
+      if (!imgs[q]) continue;
+      imgs[q].style.transition = instant || q.startsWith('walk') || pose.startsWith('walk') ? 'none' : '';
+      imgs[q].style.opacity = q === p ? '1' : '0';
+    }
     const w = parseFloat(imgs[p].style.width) || 100;
-    shadowEl.style.width = Math.round(w * 0.8) + 'px';
-    shadowEl.style.marginLeft = -Math.round(w * 0.4) + 'px';
+    shadowEl.style.width = Math.round(w * 0.78) + 'px';
+    shadowEl.style.marginLeft = -Math.round(w * 0.39) + 'px';
   }
 
   // ---------- 小特效 ----------
-  const HEART = '<svg width="18" height="16" viewBox="0 0 18 16"><path d="M9 15C4 11 1 8.4 1 5.2 1 2.8 2.9 1 5.1 1 6.6 1 8 1.8 9 3.1 10 1.8 11.4 1 12.9 1 15.1 1 17 2.8 17 5.2 17 8.4 14 11 9 15z" fill="#f2a0a8" fill-opacity=".85"/></svg>';
+  const HEART = '<svg width="16" height="14" viewBox="0 0 18 16"><path d="M9 15C4 11 1 8.4 1 5.2 1 2.8 2.9 1 5.1 1 6.6 1 8 1.8 9 3.1 10 1.8 11.4 1 12.9 1 15.1 1 17 2.8 17 5.2 17 8.4 14 11 9 15z" fill="#f2a0a8" fill-opacity=".9"/></svg>';
   function floatFx(kind, x, y, txt) {
     const el = document.createElement('div');
     el.className = kind;
@@ -57,12 +74,11 @@
     el.style.left = x + 'px'; el.style.top = y + 'px';
     fxEl.appendChild(el);
     const dx = (Math.random() - 0.5) * 30;
-    const dur = kind === 'zz' ? 2600 : 1600;
     el.animate([
       { transform: 'translate(0,0) scale(.6)', opacity: 0 },
-      { transform: `translate(${dx * 0.3}px,-14px) scale(1)`, opacity: 1, offset: 0.2 },
-      { transform: `translate(${dx}px,-60px) scale(1.05)`, opacity: 0 },
-    ], { duration: dur, easing: 'ease-out' }).onfinish = () => el.remove();
+      { transform: `translate(${dx * 0.3}px,-12px) scale(1)`, opacity: 1, offset: 0.2 },
+      { transform: `translate(${dx}px,-55px) scale(1.05)`, opacity: 0 },
+    ], { duration: kind === 'zz' ? 2600 : 1600, easing: 'ease-out' }).onfinish = () => el.remove();
   }
   let bubbleTimer = 0;
   function say(t, ms) {
@@ -72,53 +88,75 @@
     bubbleTimer = setTimeout(() => bubbleEl.classList.remove('show'), ms || 2600);
   }
 
-  // ---------- 状态机 ----------
+  // ---------- 状态 ----------
   let now = 0, last = performance.now();
   let mouse = { x: -999, y: -999, w: 260, h: 260 };
   let idleSec = 0, quiet = false, hour = 12;
-  let act = null;                   // { name, t, dur }
+  let act = null;                  // 正在做的动作
   let cooldown = 0;
-  let headHold = 0, pawHold = 0, aboveHold = 0, bellyRub = 0;
+  let headHold = 0, pawHold = 0, aboveHold = 0, nearHold = 0;
   let happy = 0, petting = false, nextHeart = 0;
   let lockZone = null;
-  let asleep = false, awaySince = null;
-  let nextTrick = 300 + Math.random() * 300;
+  let asleep = false, awaySince = null, sleepSwap = 0;
+  let nextIdle = 15 + Math.random() * 20;
   let lastBedtime = -9999;
   let circle = { sum: 0, ang: null, t0: 0 };
+  let wiggle = { flips: 0, lastDir: 0, t0: 0 };
+  let lastMouse = { x: 0, y: 0 }, lastFar = true;
 
   function dogBox() {
-    // 当前姿势图片在窗口里的矩形
     const im = imgs[pose];
-    const w = parseFloat(im.style.width), h = parseFloat(im.style.height);
+    const w = parseFloat(im.style.width) || 100, h = parseFloat(im.style.height) || 100;
     const cx = mouse.w / 2, bottom = mouse.h - 18;
     return { x0: cx - w / 2, x1: cx + w / 2, y0: bottom - h, y1: bottom, w, h, cx };
   }
-  function rel(b) { return { u: (mouse.x - b.x0) / b.w, v: (mouse.y - b.y0) / b.h }; }
-  const inBox = (r, a) => r.u >= a[0] && r.u <= a[2] && r.v >= a[1] && r.v <= a[3];
+  function sitBox() {
+    const w = parseFloat(imgs.sit.style.width), h = parseFloat(imgs.sit.style.height);
+    const cx = mouse.w / 2, bottom = mouse.h - 18;
+    return { x0: cx - w / 2, y0: bottom - h, w, h, cx };
+  }
+  const relTo = (b) => ({ u: (mouse.x - b.x0) / b.w, v: (mouse.y - b.y0) / b.h });
 
+  // 动作表：每个动作 = 持续时间 + 每帧回调（可选）
   function start(name, dur, opts) {
     act = Object.assign({ name, t: 0, dur }, opts || {});
     petting = false;
-    if (name === 'roll') { say('打个滚～'); }
-    if (name === 'belly') { setPose('belly'); floatFx('heart', mouse.w / 2 - 9, 90); }
-    if (name === 'shake') {
-      const wantRight = act.side > 0;
-      mirror = (meta.pawSide === 'right') === wantRight ? 1 : -1;
-      setPose('shake'); say('握手！', 1600);
-    }
-    if (name === 'beg') { setPose('beg'); say('拜托拜托～', 1800); }
-    if (name === 'hop') { setPose('sit'); }
+    const S = ACTS[name];
+    if (S && S.enter) S.enter(act);
   }
   function endAct() {
-    act = null; cooldown = now + 1.0; mirror = 1;
+    const a = act; act = null; cooldown = now + 0.8; flipFront = 1;
+    if (a && a.next) { const n = a.next; start(n[0], n[1], n[2]); return; }
     if (!asleep) setPose('sit');
   }
 
+  const ACTS = {
+    hop: { enter: () => setPose(pick('pant', 'sit')) },
+    tilt: { enter: () => { setPose('tilt'); } },
+    pet: {},
+    belly: { enter: () => { setPose('belly'); floatFx('heart', mouse.w / 2 - 8, 120); } },
+    roll: { enter: () => setPose('sit') },
+    shake: { enter: (a) => { flipFront = (meta.pawSide === 'right') === (a.side > 0) ? 1 : -1; setPose('shake'); say('握手！', 1500); } },
+    beg: { enter: () => { setPose('beg'); say('拜托拜托～', 1800); } },
+    playbow: { enter: (a) => { facing = a.dir || facing; setPose('playbow'); say(a.msg || '来玩嘛！', 1800); } },
+    stretch: { enter: () => setPose('stretch') },
+    scratch: { enter: () => setPose('scratch') },
+    yawn: { enter: () => setPose('yawn') },
+    shakeoff: { enter: () => setPose('shakeoff') },
+    sniff: { enter: () => setPose('sniff') },
+    lick: { enter: () => setPose(pick('lick', 'rest')) },
+    rest: { enter: () => setPose(pick('rest', 'sleep')) },
+    pant: { enter: () => setPose(pick('pant', 'sit')) },
+    ball: { enter: () => { setPose('ball'); say('我们来玩球吧？', 2200); } },
+    chase: { enter: () => setPose(pick('chase', 'sit')) },
+    walk: { enter: (a) => { facing = a.dir; a.dist = 0; } },
+  };
+
   function detectCircle() {
-    const b = dogBox();
+    const b = sitBox();
     const cx = b.cx, cy = b.y0 + b.h * 0.5;
     const dx = mouse.x - cx, dy = mouse.y - cy, r = Math.hypot(dx, dy);
-    if (r < 40 || r > 260) { circle.sum = 0; circle.ang = null; return false; }
+    if (r < 35 || r > 240) { circle.sum = 0; circle.ang = null; return false; }
     const a = Math.atan2(dy, dx);
     if (circle.ang === null) { circle.ang = a; circle.t0 = now; circle.sum = 0; return false; }
     let d = a - circle.ang;
@@ -131,114 +169,208 @@
     if (Math.abs(circle.sum) > Math.PI * 1.8) { circle.sum = 0; circle.ang = null; return true; }
     return false;
   }
-
-  function wakeUp(longAway) {
-    asleep = false;
-    setPose('sit');
-    start('hop', 0.7);
-    if (longAway) { say(hour >= 5 && hour < 11 ? '早上好呀！' : '你回来啦！想你了～', 2800); floatFx('heart', mouse.w / 2 - 9, 100); }
-    else floatFx('spark', mouse.w / 2 + 30, 95, '!');
+  // 鼠标在狗狗附近左右快速晃：邀玩
+  function detectWiggle(dx) {
+    const b = sitBox();
+    const near = Math.abs(mouse.x - b.cx) < 160 && mouse.y > b.y0 - 60 && mouse.y < b.y0 + b.h + 20;
+    if (!near || Math.abs(dx) < 6) { if (now - wiggle.t0 > 1.2) wiggle.flips = 0; return false; }
+    const dir = Math.sign(dx);
+    if (dir !== wiggle.lastDir) {
+      if (now - wiggle.t0 > 1.2) wiggle.flips = 0;
+      wiggle.flips++; wiggle.lastDir = dir; wiggle.t0 = now;
+    }
+    if (wiggle.flips >= 5) { wiggle.flips = 0; return true; }
+    return false;
   }
 
-  let lastMouse = { x: 0, y: 0 };
+  function goToSleep() {
+    asleep = true; awaySince = now - idleSec;
+    const night = hour >= 23 || hour < 6;
+    setPose(night ? pick('curl', 'sleep') : pick('sleep', 'curl', 'sidesleep'));
+    sleepSwap = now + 90 + Math.random() * 120;
+  }
+  function wakeUp() {
+    const longAway = now - (awaySince || now) > 300;
+    asleep = false;
+    if (longAway) {
+      say(hour >= 5 && hour < 11 ? '早上好呀！' : '你回来啦！想你了～', 2800);
+      floatFx('heart', mouse.w / 2 - 8, 110);
+      // 真狗醒来：伸懒腰 → 抖抖毛 → 开心哈气
+      start('stretch', 1.8, { next: ['shakeoff', 1.1, { next: ['pant', 2.2] }] });
+    } else {
+      floatFx('spark', mouse.w / 2 + 28, 110, '!');
+      start('tilt', 1.6);
+    }
+  }
+
+  // 闲着的时候：真狗会做的事
+  function idleBehavior() {
+    const night = hour >= 22 || hour < 6;
+    const table = [
+      ['walk', quiet ? 0 : 26], ['sniff', 10], ['scratch', 8], ['yawn', night ? 14 : 6], ['stretch', 6],
+      ['shakeoff', 5], ['lick', 6], ['rest', 10], ['tilt', 6], ['chase', quiet ? 0 : 4], ['ball', quiet ? 0 : 4], ['pant', 5],
+    ];
+    let sum = table.reduce((s, x) => s + x[1], 0), r = Math.random() * sum;
+    let name = 'tilt';
+    for (const [n, w] of table) { r -= w; if (r <= 0) { name = n; break; } }
+    if (name === 'walk') {
+      const dir = Math.random() < 0.5 ? -1 : 1;
+      start('walk', 2 + Math.random() * 4, { dir, speed: 38 + Math.random() * 20, next: Math.random() < 0.4 ? ['sniff', 2.2] : null });
+    } else if (name === 'sniff') start('sniff', 2.5);
+    else if (name === 'scratch') start('scratch', 2.2);
+    else if (name === 'yawn') start('yawn', 1.6);
+    else if (name === 'stretch') start('stretch', 2.4);
+    else if (name === 'shakeoff') start('shakeoff', 1.2);
+    else if (name === 'lick') start('lick', 3.5);
+    else if (name === 'rest') start('rest', 12 + Math.random() * 25);
+    else if (name === 'tilt') start('tilt', 2);
+    else if (name === 'chase') start('chase', 2.2);
+    else if (name === 'ball') start('ball', 6);
+    else start('pant', 3);
+  }
+
   function step(dt) {
     if (!ready) return;
     const b = dogBox();
-    const r = rel(b);
-    const overDog = r.u > 0.08 && r.u < 0.92 && r.v > 0.05 && r.v < 1.0;
-    window.dogHost.overDog(overDog);
-    const moved = Math.abs(mouse.x - lastMouse.x) + Math.abs(mouse.y - lastMouse.y) > 1;
+    const r = relTo(b);
+    const overDog = r.u > 0.1 && r.u < 0.9 && r.v > 0.05 && r.v < 1.0;
+    host.overDog(overDog);
+    const mdx = mouse.x - lastMouse.x, mdy = mouse.y - lastMouse.y;
+    const moved = Math.abs(mdx) + Math.abs(mdy) > 1;
     lastMouse = { x: mouse.x, y: mouse.y };
 
     // —— 睡觉 / 醒来 ——
     const night = hour >= 23 || hour < 6;
-    const sleepAfter = night ? 90 : 240;
-    if (!asleep && !act && idleSec > sleepAfter) {
-      asleep = true; awaySince = now - idleSec; setPose('sleep');
-      if (night && now - lastBedtime > 1200) { lastBedtime = now; }
-    }
+    if (!asleep && !act && !petting && idleSec > (night ? 90 : 240)) goToSleep();
     if (asleep) {
-      if (idleSec < 1.5) { wakeUp(now - (awaySince || now) > 300); return; }
-      if (Math.random() < dt / 1.6) floatFx('zz', mouse.w / 2 + 40, 150, Math.random() < 0.5 ? 'z' : 'Z');
+      if (idleSec < 1.5) { wakeUp(); return; }
+      if (now > sleepSwap) { sleepSwap = now + 90 + Math.random() * 150; setPose(pick(...['sleep', 'curl', 'sidesleep'].sort(() => Math.random() - 0.5))); }
+      if (Math.random() < dt / 1.8) floatFx('zz', mouse.w / 2 + 34, 150, Math.random() < 0.5 ? 'z' : 'Z');
       return;
     }
 
-    // —— 动作播放中 ——
+    // —— 动作进行中 ——
     if (act) {
       act.t += dt;
-      if (act.name === 'roll' && act.t > 0.55 && pose !== 'belly') setPose('belly');
-      if (act.name === 'belly' || (act.name === 'roll' && act.t > 0.55)) {
-        const overBelly = overDog;
-        if (overBelly && moved) { bellyRub += dt; if (now > nextHeart) { nextHeart = now + 0.7; floatFx('heart', mouse.x - 9, mouse.y - 20); } }
-        if (overBelly && act.t > act.dur - 0.6 && act.t < act.dur + 4) act.dur += dt; // 一直揉就一直躺着
+      const n = act.name;
+      if (n === 'walk') {
+        const cyc = Math.floor(act.t * 7) % 4;
+        setPose(['walk1', 'walk2', 'walk3', 'walk4'][cyc]);
+        const dx = act.dir * act.speed * dt;
+        act.acc = (act.acc || 0) + dx;
+        if (Math.abs(act.acc) >= 1) { const m = Math.trunc(act.acc); act.acc -= m; host.moveBy(m); }
+        if (act.blocked) act.t = act.dur;
       }
-      if (act.t >= act.dur) endAct();
+      if (n === 'follow') {
+        // 追着鼠标走（邀玩之后）
+        const gx = mouse.x - mouse.w / 2;
+        if (Math.abs(gx) > 40) {
+          facing = gx > 0 ? 1 : -1;
+          setPose(['walk1', 'walk2', 'walk3', 'walk4'][Math.floor(act.t * 9) % 4]);
+          act.acc = (act.acc || 0) + facing * 90 * dt;
+          if (Math.abs(act.acc) >= 1) { const m = Math.trunc(act.acc); act.acc -= m; host.moveBy(m); }
+        } else { setPose(pick('pant', 'sit')); if (act.t > 2) act.t = act.dur; }
+      }
+      if (n === 'roll' && act.t > 0.55 && pose !== 'belly') setPose('belly');
+      if (n === 'belly' || (n === 'roll' && act.t > 0.55)) {
+        if (overDog && moved) {
+          if (now > nextHeart) { nextHeart = now + 0.7; floatFx('heart', mouse.x - 8, mouse.y - 18); }
+          if (act.t > act.dur - 0.6 && act.t < 15) act.dur += dt;   // 一直揉肚子就一直躺着
+        }
+      }
+      if (n === 'ball' && overDog && act.t > 0.5 && !act.got) {
+        act.got = true; act.t = act.dur - 0.1;
+        floatFx('heart', mouse.w / 2 - 8, 110);
+        act.next = ['playbow', 1.6, { msg: '再扔一次！', next: ['pant', 2] }];
+      }
+      if (n === 'rest' && (overDog || (moved && Math.abs(mouse.x - mouse.w / 2) < 120 && mouse.y > 40))) {
+        if (!act.looked) { act.looked = true; act.t = Math.max(act.t, act.dur - 1.2); act.next = ['tilt', 1.6]; }
+      }
+      if (act && act.t >= act.dur) endAct();
       return;
     }
 
     if (now < cooldown) return;
 
-    // —— 转一圈：打滚 ——
+    // —— 鼠标互动 ——
     if (detectCircle()) { start('roll', 4.5); return; }
+    if (detectWiggle(mdx)) {
+      start('playbow', 1.4, { dir: mouse.x > mouse.w / 2 ? 1 : -1, next: ['follow', 6] });
+      return;
+    }
 
-    // —— 悬停计时 ——
+    const sb = sitBox();
+    const rs = relTo(sb);
     const head = meta.headBox || [0.18, 0, 0.82, 0.42];
-    const inHead = inBox(r, head);
-    const inPaw = r.v > 0.62 && r.v < 1.0 && r.u > 0.05 && r.u < 0.95;
-    const inAbove = r.u > 0.15 && r.u < 0.85 && r.v < -0.02 && r.v > -0.7;
+    const inHead = rs.u >= head[0] && rs.u <= head[2] && rs.v >= head[1] && rs.v <= head[3];
+    const inPaw = rs.v > 0.62 && rs.v < 1.0 && rs.u > 0.05 && rs.u < 0.95;
+    const inAbove = rs.u > 0.15 && rs.u < 0.85 && rs.v < -0.02 && rs.v > -0.7;
     const zone = inHead ? 'head' : inPaw ? 'paw' : inAbove ? 'above' : null;
     if (lockZone && zone !== lockZone) lockZone = null;
     headHold = inHead ? headHold + dt : 0;
     pawHold = inPaw && lockZone !== 'paw' ? pawHold + dt : 0;
     aboveHold = inAbove && lockZone !== 'above' ? aboveHold + dt : 0;
 
-    if (pawHold > 0.45) { pawHold = 0; lockZone = 'paw'; start('shake', 2.4, { side: r.u >= 0.5 ? 1 : -1 }); return; }
+    if (pawHold > 0.45) { pawHold = 0; lockZone = 'paw'; start('shake', 2.4, { side: rs.u >= 0.5 ? 1 : -1 }); return; }
     if (aboveHold > 0.8) { aboveHold = 0; lockZone = 'above'; start('beg', 3.0); return; }
 
-    // —— 摸头 ——
+    // 鼠标从远处靠近：好奇歪头
+    const dist = Math.hypot(mouse.x - sb.cx, mouse.y - (sb.y0 + sb.h / 2));
+    if (dist > 220) lastFar = true;
+    if (lastFar && dist < 110 && !inHead) { lastFar = false; start('tilt', 1.5); return; }
+
+    // 摸头
     const wantPet = headHold > 0.3;
     if (wantPet && !petting) { petting = true; setPose('pet'); nextHeart = now + 0.25; }
     if (!wantPet && petting) { petting = false; setPose('sit'); }
     if (petting) {
       happy += dt;
-      if (now > nextHeart) { nextHeart = now + 1.2; floatFx('heart', b.cx - 9 + (Math.random() - 0.5) * 40, b.y0 - 4); }
-      if (happy > 5) { happy = 0; start('belly', 5, {}); say('肚肚也要摸～', 2200); return; }
-    } else happy = Math.max(0, happy - dt * 0.1);
+      if (now > nextHeart) { nextHeart = now + 1.2; floatFx('heart', sb.cx - 8 + (Math.random() - 0.5) * 36, sb.y0 - 4); }
+      if (happy > 5) { happy = 0; start('belly', 5); say('肚肚也要摸～', 2200); return; }
+      return;
+    }
+    happy = Math.max(0, happy - dt * 0.1);
 
     // —— 自己找点事做 ——
-    if (!quiet && !petting && now > nextTrick) {
-      nextTrick = now + 420 + Math.random() * 480;
-      const k = Math.random();
-      if (k < 0.35) start('beg', 2.6);
-      else if (k < 0.6) start('roll', 4);
-      else { mirror = -mirror; setTimeout(() => { mirror = 1; }, 6000); }
+    if (now > nextIdle) {
+      nextIdle = now + (quiet ? 60 + Math.random() * 90 : 18 + Math.random() * 40);
+      idleBehavior();
+      return;
     }
-    if (!quiet && hour >= 23 && now - lastBedtime > 1800 && !petting) {
-      lastBedtime = now; say('很晚啦，早点睡好不好～', 3200);
+    if (!quiet && hour >= 23 && now - lastBedtime > 1800) {
+      lastBedtime = now; start('yawn', 1.6); say('很晚啦，早点睡好不好～', 3200);
     }
   }
 
   // ---------- 每帧画面（呼吸、摇摆、蹦跳） ----------
   function render() {
-    let sx = 1, sy = 1, rot = 0, ty = 0;
-    const br = Math.sin(now * (asleep ? 1.4 : 2.4));
-    sy = 1 + br * (asleep ? 0.018 : 0.012); sx = 1 - br * 0.006;
+    let sx = 1, sy = 1, rot = 0, ty = 0, tx = 0;
+    const br = Math.sin(now * (asleep ? 1.3 : 2.4));
+    sy = 1 + br * (asleep ? 0.02 : 0.012); sx = 1 - br * 0.006;
     if (petting) rot = Math.sin(now * 2.2) * 3 + (mouse.x - mouse.w / 2) / mouse.w * 6;
     if (act) {
-      const t = act.t;
-      if (act.name === 'hop') ty = -Math.sin(Math.min(1, t / 0.7) * Math.PI) * 16;
-      if (act.name === 'roll') {
-        if (t < 0.55) { rot = (t / 0.55) * 200; ty = -Math.sin((t / 0.55) * Math.PI) * 18; }
-        else if (t < 0.85) { rot = 200 + ((t - 0.55) / 0.3) * 160; ty = 0; }
+      const t = act.t, n = act.name;
+      if (n === 'hop') ty = -Math.sin(Math.min(1, t / 0.7) * Math.PI) * 14;
+      if (n === 'roll') {
+        if (t < 0.55) { rot = (t / 0.55) * 200; ty = -Math.sin((t / 0.55) * Math.PI) * 16; }
+        else if (t < 0.85) rot = 200 + ((t - 0.55) / 0.3) * 160;
         else rot = Math.sin(now * 7) * 4;
-        sy *= t > 0.55 && t < 0.75 ? 0.92 : 1;
       }
-      if (act.name === 'belly') rot = Math.sin(now * 7) * 4;
-      if (act.name === 'shake') rot = (act.t > 0.3 && act.t < act.dur - 0.4 ? Math.sin(act.t * 14) * 3 : 0) * mirror;
-      if (act.name === 'beg') ty = -Math.abs(Math.sin(act.t * 6)) * 8;
+      if (n === 'belly') rot = Math.sin(now * 7) * 4;
+      if (n === 'shake') rot = (t > 0.3 && t < act.dur - 0.4 ? Math.sin(t * 14) * 3 : 0);
+      if (n === 'beg') ty = -Math.abs(Math.sin(t * 6)) * 7;
+      if (n === 'walk' || n === 'follow') ty = -Math.abs(Math.sin(t * 14)) * 2.5;
+      if (n === 'shakeoff') { tx = Math.sin(t * 60) * 2.5; rot = Math.sin(t * 50) * 3; }
+      if (n === 'scratch') ty = Math.sin(t * 40) * 1.2;
+      if (n === 'chase') { facing = Math.floor(t / 0.32) % 2 ? -1 : 1; ty = -Math.abs(Math.sin(t * Math.PI / 0.32)) * 4; }
+      if (n === 'playbow') { rot = Math.sin(t * 10) * 1.5; }
+      if (n === 'tilt') rot = Math.sin(Math.min(1, t / 0.4) * Math.PI / 2) * -2;
+      if (n === 'ball') ty = -Math.abs(Math.sin(t * 3)) * 3;
+      if (n === 'pant') sy *= 1 + Math.sin(now * 16) * 0.008;
     }
-    dogEl.style.transformOrigin = act && act.name === 'roll' && act.t < 0.85 ? '50% 70%' : '50% 100%';
-    dogEl.style.transform = `translateY(${ty}px) rotate(${rot}deg) scale(${sx * mirror}, ${sy})`;
+    const flip = SIDE.has(pose) ? facing * (faceLeft.has(pose) ? -1 : 1) : (pose === 'shake' ? flipFront : 1);
+    dogEl.style.transformOrigin = act && (act.name === 'roll' && act.t < 0.85) ? '50% 70%' : '50% 100%';
+    dogEl.style.transform = `translate(${tx}px,${ty}px) rotate(${rot}deg) scale(${sx * flip}, ${sy})`;
   }
 
   function frame(t) {
@@ -249,27 +381,35 @@
     requestAnimationFrame(frame);
   }
 
-  // ---------- 鼠标：拖动、右键菜单 ----------
-  let downAt = null;
-  window.addEventListener('mousedown', (e) => {
-    if (e.button === 0) { downAt = { x: e.screenX, y: e.screenY }; }
-  });
+  // ---------- 鼠标：点一下、拖动、双击、右键 ----------
+  let downAt = null, lastClick = 0;
+  window.addEventListener('mousedown', (e) => { if (e.button === 0) downAt = { x: e.screenX, y: e.screenY }; });
   window.addEventListener('mousemove', (e) => {
-    if (downAt && Math.hypot(e.screenX - downAt.x, e.screenY - downAt.y) > 4 && !downAt.dragging) {
-      downAt.dragging = true; window.dogHost.dragStart();
+    if (downAt && !downAt.dragging && Math.hypot(e.screenX - downAt.x, e.screenY - downAt.y) > 4) {
+      downAt.dragging = true; host.dragStart();
+      if (asleep) { asleep = false; }
+      act = null; setPose('sit');
     }
   });
   window.addEventListener('mouseup', () => {
-    if (downAt && downAt.dragging) window.dogHost.dragEnd();
-    else if (downAt && !act && !asleep) { start('hop', 0.7); floatFx('heart', mouse.w / 2 - 9, 100); }
+    if (downAt && downAt.dragging) { host.dragEnd(); start('shakeoff', 1.1); }
+    else if (downAt) {
+      const dbl = now - lastClick < 0.35; lastClick = now;
+      if (asleep) { asleep = false; start('yawn', 1.4, { next: ['tilt', 1.4] }); }
+      else if (dbl) start('ball', 6);
+      else if (!act || act.name === 'rest') { start('hop', 0.7, { next: ['pant', 1.6] }); floatFx('heart', mouse.w / 2 - 8, 110); }
+    }
     downAt = null;
   });
-  window.addEventListener('contextmenu', (e) => { e.preventDefault(); window.dogHost.menu(); });
+  window.addEventListener('contextmenu', (e) => { e.preventDefault(); host.menu(); });
 
-  window.dogHost.onDog((d) => loadDog(d));
-  window.dogHost.onTick((d) => {
+  host.onDog((d) => loadDog(d));
+  host.onTick((d) => {
     mouse = { x: d.x, y: d.y, w: d.w, h: d.h };
     idleSec = d.idle; quiet = d.quiet; hour = d.hour;
+    if (act && act.name === 'walk' && d.edge && Math.sign(d.edge) === act.dir) act.blocked = true;
   });
+  // 调试用：在开发者工具里 __dog.start('walk', 3, {dir: 1, speed: 40})
+  window.__dog = { start, state: () => ({ pose, act: act && act.name, asleep, facing }) };
   requestAnimationFrame(frame);
 })();
