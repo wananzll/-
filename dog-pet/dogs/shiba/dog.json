@@ -14,5 +14,6 @@
     "rest",
     "sleep",
     "curl"
-  ]
+  ],
+  "haloPad": 60
 }

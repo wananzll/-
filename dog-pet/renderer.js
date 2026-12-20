@@ -17,6 +17,7 @@
   const host = window.dogHost;
 
   const imgs = {};
+  const halos = {};                // 每个动作身后的米白水彩纸底（dogs/<狗>/halo/）
   let scale = 1, meta = {}, pose = 'sit', ready = false;
   let facing = 1;                  // 侧面图：1 朝右，-1 朝左
   let flipFront = 1;               // 正面图的左右翻转（握手换爪）
@@ -30,7 +31,18 @@
     faceLeft = new Set(meta.faceLeft || []);
     ready = false;
     dogEl.innerHTML = '';
-    let pending = POSES.length;
+    let pending = POSES.length * 2;
+    for (const p of POSES) {
+      const h = new Image();
+      h.className = 'halo';
+      h.style.opacity = '0';
+      h.onload = () => { if (--pending === 0) layout(); };
+      h.onerror = () => { h.remove(); delete halos[p]; if (--pending === 0) layout(); };
+      h.src = d.dir + '/halo/' + p + '.png';
+      dogEl.appendChild(h);
+      halos[p] = h;
+    }
+    dogEl.appendChild(shadowEl);   // 影子夹在纸底和狗之间
     for (const p of POSES) {
       const im = new Image();
       im.style.opacity = '0';
@@ -47,6 +59,12 @@
       if (!has(p)) { im.style.display = 'none'; continue; }
       im.style.width = Math.round(im.naturalWidth * scale) + 'px';
       im.style.height = Math.round(im.naturalHeight * scale) + 'px';
+      const h = halos[p];
+      if (h && h.naturalWidth) {
+        h.style.width = Math.round(h.naturalWidth * scale) + 'px';
+        h.style.height = Math.round(h.naturalHeight * scale) + 'px';
+        h.style.bottom = -Math.round((meta.haloPad || 60) * scale) + 'px';
+      }
     }
     ready = true;
     setPose('sit', true);
@@ -59,6 +77,8 @@
       if (!imgs[q]) continue;
       imgs[q].style.transition = instant || q.startsWith('walk') || pose.startsWith('walk') ? 'none' : '';
       imgs[q].style.opacity = q === p ? '1' : '0';
+      const h = halos[q];
+      if (h) { h.style.transition = imgs[q].style.transition; h.style.opacity = q === p ? '1' : '0'; }
     }
     const w = parseFloat(imgs[p].style.width) || 100;
     shadowEl.style.width = Math.round(w * 0.78) + 'px';
@@ -107,12 +127,12 @@
   function dogBox() {
     const im = imgs[pose];
     const w = parseFloat(im.style.width) || 100, h = parseFloat(im.style.height) || 100;
-    const cx = mouse.w / 2, bottom = mouse.h - 18;
+    const cx = mouse.w / 2, bottom = mouse.h - 22;
     return { x0: cx - w / 2, x1: cx + w / 2, y0: bottom - h, y1: bottom, w, h, cx };
   }
   function sitBox() {
     const w = parseFloat(imgs.sit.style.width), h = parseFloat(imgs.sit.style.height);
-    const cx = mouse.w / 2, bottom = mouse.h - 18;
+    const cx = mouse.w / 2, bottom = mouse.h - 22;
     return { x0: cx - w / 2, y0: bottom - h, w, h, cx };
   }
   const relTo = (b) => ({ u: (mouse.x - b.x0) / b.w, v: (mouse.y - b.y0) / b.h });
