@@ -165,7 +165,7 @@
     return true;
   }
   const hasAnim = (name) => ANIM[name][0].some(has);
-  let popRise = false;
+  let popRise = false, lastTf = '';
   let popAt = -9, nextBlink = 3, wagUntil = 0;
   let tailEl = null, tailAmp = 4, tailPhase = 0, tailWig = 0;
   // 尾巴：平时慢慢晃，你在旁边动鼠标或摸它时摇得又快又大，幅度渐变
@@ -524,7 +524,8 @@
     const left = faceLeft.has(pose) || faceLeft.has(base);
     const flip = isSide ? facing * (left ? -1 : 1) : (base === 'shake' ? flipFront : 1);
     dogEl.style.transformOrigin = act && (act.name === 'roll' && act.t < 0.85) ? '50% 70%' : '50% 100%';
-    dogEl.style.transform = `translate(${tx}px,${ty}px) rotate(${rot}deg) scale(${sx * flip}, ${sy})`;
+    const tf = `translate(${tx.toFixed(1)}px,${ty.toFixed(1)}px) rotate(${rot.toFixed(2)}deg) scale(${(sx * flip).toFixed(3)}, ${sy.toFixed(3)})`;
+    if (tf !== lastTf) { dogEl.style.transform = tf; lastTf = tf; }        // 没变化就不动画面
   }
 
   // 省电：没在做动作、鼠标也不在旁边时，每秒只画约 12 次（呼吸够用）
@@ -532,13 +533,14 @@
     if (act || petting || downAt || bridge || now < wagUntil || now - popAt < 0.4) return false;
     return mouse.x < -60 || mouse.y < -60 || mouse.x > mouse.w + 60 || mouse.y > mouse.h + 60 || asleep;
   }
-  function frame(t) {
-    if (ready && calm() && t - last < 80) { requestAnimationFrame(frame); return; }
+  function frame() {
+    const t = performance.now();
     const dt = Math.min(0.12, (t - last) / 1000);
     last = t; now += dt;
     try { stepBridge(); step(dt); updateTail(dt); } catch (e) { console.error(e); }
     if (ready) render();
-    requestAnimationFrame(frame);
+    // 静止时不空转：约 80 毫秒才画一次；有动作或鼠标在旁边时跟着屏幕刷新
+    if (ready && calm()) setTimeout(frame, 80); else requestAnimationFrame(frame);
   }
 
   // ---------- 鼠标：点一下、拖动、双击、右键 ----------

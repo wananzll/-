@@ -74,7 +74,7 @@ function createWindow() {
   win.webContents.on('did-finish-load', () => { win.webContents.setZoomFactor(zoom); sendDog(todaysDog()); });
 
   // 鼠标位置 & 空闲时间，每秒 30 次
-  let tickN = 0;
+  let tickN = 0, lastTick = '';
   setInterval(() => {
     if (!win || win.isDestroyed()) return;
     const p = screen.getCursorScreenPoint();
@@ -85,11 +85,13 @@ function createWindow() {
     if (drag) {
       win.setPosition(Math.round(p.x - drag.dx), Math.round(p.y - drag.dy));
     }
-    win.webContents.send('tick', {
+    const msg = {
       x: (p.x - b.x) / zoom, y: (p.y - b.y) / zoom, w: b.width / zoom, h: b.height / zoom,
       idle: powerMonitor.getSystemIdleTime(), quiet, edge,
       hour: new Date().getHours(), minute: new Date().getMinutes(),
-    });
+    };
+    const key = JSON.stringify(msg);
+    if (key !== lastTick) { lastTick = key; win.webContents.send('tick', msg); }   // 没变化就不发
   }, 33);
 
   // 每分钟看一下是不是换天了
