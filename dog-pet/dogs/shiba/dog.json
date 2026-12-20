@@ -16,7 +16,6 @@
     "curl"
   ],
   "frames": [
-    "wag1",
     "wag2",
     "wag3",
     "pant1",
@@ -40,5 +39,6 @@
     "chase2",
     "chase3",
     "chase4"
-  ]
+  ],
+  "shakeFramesPaw": "left"
 }

@@ -6,7 +6,13 @@ from scipy import ndimage
 src, out, names, anchor = sys.argv[1], sys.argv[2], sys.argv[3].split(','), sys.argv[4]
 a = np.asarray(Image.open(src).convert('RGB')).astype(np.float32)
 d = 255 - a.min(axis=2)
-mask = ndimage.binary_fill_holes(ndimage.binary_closing(d > 18, iterations=4))
+m0 = ndimage.binary_closing(d > 18, iterations=4)
+# 只填浅色毛的“洞”；腿缝、尾巴和背之间露出的白底保持透明，避免白块
+holes = ndimage.binary_fill_holes(m0) & ~m0
+hl, hn = ndimage.label(holes)
+hd = ndimage.mean(d, hl, range(1, hn + 1))       # 洞里平均“颜色深度”：白底空隙≈4，浅色毛≈10~17
+fur = np.isin(hl, [i + 1 for i in range(hn) if hd[i] >= 7])
+mask = m0 | fur
 lab, n = ndimage.label(mask)
 objs = ndimage.find_objects(lab)
 sizes = ndimage.sum(mask, lab, range(1, n + 1))

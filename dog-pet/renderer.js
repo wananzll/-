@@ -12,7 +12,7 @@
 
   // 连续动画帧（像走路那样一帧帧换图）：dog.json 的 frames 里列出有哪些
   const ANIM = {
-    wag: [['wag1', 'wag2', 'wag3', 'wag2'], 6],          // 坐着摇尾巴
+    wag: [['wag3', 'wag2'], 5],                          // 坐着摇尾巴（尾巴在右边小幅摆）
     pant: [['pant1', 'pant2'], 5],                        // 哈气
     run: [['run1', 'run2', 'run3'], 10],          // 小跑
     scratch: [['scratch1', 'scratch2', 'scratch3', 'scratch2'], 9],               // 后腿挠耳朵
@@ -172,9 +172,9 @@
     hop: { enter: () => setPose(pick('pant', 'sit')) },
     tilt: { enter: () => { setPose('tilt'); } },
     pet: {},
-    belly: { enter: () => { setPose('belly'); floatFx('heart', mouse.w / 2 - 8, 120); } },
+    belly: { enter: () => { setPose(pick('kick1', 'belly')); floatFx('heart', mouse.w / 2 - 8, 120); } },
     roll: { enter: () => setPose('sit') },
-    shake: { enter: (a) => { flipFront = (meta.pawSide === 'right') === (a.side > 0) ? 1 : -1; setPose(pick('shake1', 'shake')); say('握手！', 1500); } },
+    shake: { enter: (a) => { const ps = has('shake1') ? (meta.shakeFramesPaw || 'left') : meta.pawSide; flipFront = (ps === 'right') === (a.side > 0) ? 1 : -1; setPose(pick('shake1', 'shake')); say('握手！', 1500); } },
     beg: { enter: () => { setPose('beg'); say('拜托拜托～', 1800); } },
     playbow: { enter: (a) => { facing = a.dir || facing; setPose('playbow'); say(a.msg || '来玩嘛！', 1800); } },
     stretch: { enter: () => setPose('stretch') },
@@ -310,7 +310,7 @@
           if (Math.abs(act.acc) >= 1) { const m = Math.trunc(act.acc); act.acc -= m; host.moveBy(m); }
         } else { setPose(pick('pant', 'sit')); if (act.t > 2) act.t = act.dur; }
       }
-      if (n === 'roll' && act.t > 0.55 && act.t <= 0.85 && pose !== 'belly') setPose('belly');
+      if (n === 'roll' && act.t > 0.55 && act.t <= 0.85) setPose(pick('kick1', 'belly'));
       if (n === 'roll' && act.t > 0.85 || n === 'belly') play('kick', act.t, 'belly');
       if (n === 'pant' || (n === 'hop' && act.t > 0.5)) play('pant', act.t, 'pant');
       if (n === 'scratch') play('scratch', act.t, 'scratch');
