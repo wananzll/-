@@ -1,0 +1,10 @@
+# 星期  KuroCat里的ID  显示模式  # 备注（领养码）
+# 改名单：把第二列换成别的狗的 ID 即可；第三列 2d 或 3d
+# 都选“参数狗”，撒娇动作（翻身、握手、露肚皮、举爪）最完整
+1 dog-shiba-big 3d  # 周一 柴犬中秋·大头版 KC-G8SGUX
+2 dog-collie-dongdong 3d  # 周二 冬冬·红围巾边牧 KC-DW8DPP
+3 dog-corgi 3d  # 周三 三色柯基·幼犬团子 KC-ME443Z
+4 dog-collie-oreo 3d  # 周四 奥利奥·黑白边牧 KC2D-Q6F2MD
+5 dog-shiba 3d  # 周五 柴犬中秋 KC-5FB6DS
+6 dog-golden 3d  # 周六 垂耳金毛·麦芽 KC3D-95WACY
+7 dog-beagle 3d  # 周日 比格陛下 KC3D-FAR8SS

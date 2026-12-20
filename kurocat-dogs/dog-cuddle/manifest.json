@@ -1,0 +1,28 @@
+{
+  "schemaVersion": 1,
+  "id": "dog-cuddle",
+  "code": "KCS-DOG-CUDDLE",
+  "version": "1.0.0",
+  "apiVersion": 3,
+  "minClientVersion": "5.2.7",
+  "author": "了了",
+  "license": "MIT",
+  "category": "companion",
+  "platforms": ["windows", "macos", "linux"],
+  "offlineOnly": true,
+  "permissions": ["pet.stage", "pet.pose", "pet.overlay", "pet.events", "pet.react"],
+  "window": { "mode": "interactive", "width": 340, "height": 46, "resizable": false },
+  "name": { "zh-CN": "狗狗撒娇", "en-US": "Dog Cuddle" },
+  "tagline": {
+    "zh-CN": "鼠标停在头上摸摸、绕它转一圈翻身、停在爪子上握手、停在头顶会站起来举爪",
+    "en-US": "Hover head to pet, circle to roll over, hover paw to shake, hover above to beg"
+  },
+  "description": {
+    "zh-CN": "给桌宠加上小狗式撒娇：摸头眯眼打呼噜冒爱心；鼠标绕它转一圈就打滚翻身露肚皮；鼠标停在爪子上就伸爪握手；摸得够开心会自己躺倒露肚皮；鼠标停在头顶上方会站起来举起两只爪子。按 Esc 退出。",
+    "en-US": "Puppy-style cuddles for your desktop pet. Press Esc to exit."
+  },
+  "privacyNote": {
+    "zh-CN": "完全本地离线。只读取鼠标位置和脱敏的打字节奏（不含任何字符），密码框出现时自动暂停。",
+    "en-US": "100% offline. Reads cursor position and redacted typing rhythm only; pauses on password fields."
+  }
+}

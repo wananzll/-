@@ -1,0 +1,4 @@
+html, body { margin: 0; padding: 0; background: transparent; color: #fff7ec;
+  font-family: -apple-system, BlinkMacSystemFont, "PingFang SC", sans-serif; }
+.runner { display: flex; align-items: center; gap: 8px; padding: 10px 14px; font-size: 12px; }
+.dot { width: 8px; height: 8px; border-radius: 50%; background: #f2b468; box-shadow: 0 0 8px #f2b468; }
