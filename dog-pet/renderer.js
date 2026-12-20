@@ -12,7 +12,6 @@
 
   // 连续动画帧（像走路那样一帧帧换图）：dog.json 的 frames 里列出有哪些
   const ANIM = {
-    wag: [['wag3', 'wag2'], 5],                          // 坐着摇尾巴（尾巴在右边小幅摆）
     pant: [['pant1', 'pant2'], 5],                        // 哈气
     run: [['run1', 'run2', 'run3'], 10],          // 小跑
     scratch: [['scratch1', 'scratch2', 'scratch3', 'scratch2'], 9],               // 后腿挠耳朵
@@ -47,6 +46,16 @@
     dogEl.innerHTML = '';
     FRAMES = (meta.frames || []).filter((f) => !POSES.includes(f));
     for (const k of Object.keys(imgs)) delete imgs[k];
+    // 尾巴单独一层（dogs/<狗>/tail.png），垫在身体后面，绕根部平滑摆动
+    tailEl = null;
+    if (meta.tail) {
+      tailEl = new Image();
+      tailEl.className = 'tail';
+      tailEl.style.opacity = '0';
+      tailEl.onload = sizeTail;
+      tailEl.src = d.dir + '/tail.png';
+      dogEl.appendChild(tailEl);
+    }
     const ALL = POSES.concat(FRAMES);
     let pending = ALL.length;
     for (const p of ALL) {
@@ -58,6 +67,14 @@
       imgs[p] = im;
     }
   }
+  function sizeTail() {
+    if (tailEl && tailEl.naturalWidth && ready) {
+      tailEl.style.width = Math.round(tailEl.naturalWidth * scale) + 'px';
+      tailEl.style.height = Math.round(tailEl.naturalHeight * scale) + 'px';
+      const pv = meta.tail.pivot;
+      tailEl.style.transformOrigin = `${pv[0] * scale}px ${pv[1] * scale}px`;
+    }
+  }
   function layout() {
     scale = SIT_H / (imgs.sit.naturalHeight || SIT_H);
     for (const p of Object.keys(imgs)) {
@@ -67,6 +84,7 @@
       im.style.height = Math.round(im.naturalHeight * scale) + 'px';
     }
     ready = true;
+    sizeTail();
     setPose('sit', true);
   }
   // seq=true：连续帧之间直接换图，不淡入淡出、不弹一下
@@ -102,6 +120,20 @@
   }
   const hasAnim = (name) => ANIM[name][0].some(has);
   let popAt = -9, nextBlink = 3, wagUntil = 0;
+  let tailEl = null, tailAmp = 4, tailPhase = 0;
+  // 尾巴：平时慢慢晃，你在旁边动鼠标或摸它时摇得又快又大，幅度渐变
+  function updateTail(dt) {
+    if (!tailEl) return;
+    const show = (meta.tail.poses || ['sit']).includes(pose);
+    tailEl.style.opacity = show ? '1' : '0';
+    if (!show) return;
+    const excited = now < wagUntil || petting || (act && (act.name === 'pant' || act.name === 'hop'));
+    const target = excited ? 14 : asleep ? 0 : 4;
+    tailAmp += (target - tailAmp) * Math.min(1, dt * 2.5);
+    const freq = 0.55 + (tailAmp - 4) / 10 * 2.2;          // 4°≈0.55 次/秒，14°≈2.75 次/秒
+    tailPhase += 2 * Math.PI * Math.max(0.3, freq) * dt;
+    tailEl.style.transform = `translateX(-50%) rotate(${(tailAmp * Math.sin(tailPhase)).toFixed(2)}deg)`;
+  }
 
   // ---------- 小特效 ----------
   const HEART = '<svg width="16" height="14" viewBox="0 0 18 16"><path d="M9 15C4 11 1 8.4 1 5.2 1 2.8 2.9 1 5.1 1 6.6 1 8 1.8 9 3.1 10 1.8 11.4 1 12.9 1 15.1 1 17 2.8 17 5.2 17 8.4 14 11 9 15z" fill="#f2a0a8" fill-opacity=".9"/></svg>';
@@ -379,8 +411,8 @@
 
     // —— 坐着时：你在旁边动鼠标它就摇尾巴，平时会眨眼 ——
     if (moved && dist < 200) wagUntil = now + 1.8;
-    if (pose === 'sit' || ANIM.wag[0].includes(pose) || pose === 'blink') {
-      let p = now < wagUntil && hasAnim('wag') ? ANIM.wag[0].filter(has)[Math.floor(now * ANIM.wag[1]) % ANIM.wag[0].filter(has).length] : 'sit';
+    if (pose === 'sit' || pose === 'blink') {
+      let p = 'sit';
       if (now > nextBlink + 0.16) nextBlink = now + 2.5 + Math.random() * 4.5;
       else if (now > nextBlink && has('blink') && p === 'sit') p = 'blink';
       setPose(p, false, true);
@@ -437,10 +469,16 @@
     dogEl.style.transform = `translate(${tx}px,${ty}px) rotate(${rot}deg) scale(${sx * flip}, ${sy})`;
   }
 
+  // 省电：没在做动作、鼠标也不在旁边时，每秒只画约 12 次（呼吸够用）
+  function calm() {
+    if (act || petting || downAt || now < wagUntil || now - popAt < 0.4) return false;
+    return mouse.x < -60 || mouse.y < -60 || mouse.x > mouse.w + 60 || mouse.y > mouse.h + 60 || asleep;
+  }
   function frame(t) {
-    const dt = Math.min(0.06, (t - last) / 1000);
+    if (ready && calm() && t - last < 80) { requestAnimationFrame(frame); return; }
+    const dt = Math.min(0.12, (t - last) / 1000);
     last = t; now += dt;
-    try { step(dt); } catch (e) { console.error(e); }
+    try { step(dt); updateTail(dt); } catch (e) { console.error(e); }
     if (ready) render();
     requestAnimationFrame(frame);
   }

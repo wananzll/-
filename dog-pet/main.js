@@ -69,14 +69,19 @@ function createWindow() {
   win.setAlwaysOnTop(true, 'floating');
   win.setVisibleOnAllWorkspaces(true, { visibleOnFullScreen: false });
   win.setIgnoreMouseEvents(true, { forward: true });
+  win.setPosition(x, y);   // 贴着屏幕边时，系统建窗会往里挪，这里再放回原处
   win.loadFile('index.html');
   win.webContents.on('did-finish-load', () => { win.webContents.setZoomFactor(zoom); sendDog(todaysDog()); });
 
   // 鼠标位置 & 空闲时间，每秒 30 次
+  let tickN = 0;
   setInterval(() => {
     if (!win || win.isDestroyed()) return;
     const p = screen.getCursorScreenPoint();
     const b = win.getBounds();
+    // 省电：鼠标离狗狗很远时，每秒只报 10 次
+    const far = p.x < b.x - 300 || p.x > b.x + b.width + 300 || p.y < b.y - 300 || p.y > b.y + b.height + 300;
+    if (far && !drag && (tickN++ % 3) !== 0) return;
     if (drag) {
       win.setPosition(Math.round(p.x - drag.dx), Math.round(p.y - drag.dy));
     }

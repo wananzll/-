@@ -16,8 +16,6 @@
     "curl"
   ],
   "frames": [
-    "wag2",
-    "wag3",
     "pant1",
     "pant2",
     "run1",
@@ -40,5 +38,16 @@
     "chase3",
     "chase4"
   ],
-  "shakeFramesPaw": "left"
+  "shakeFramesPaw": "left",
+  "tail": {
+    "pivot": [
+      231.2,
+      220.6
+    ],
+    "poses": [
+      "sit",
+      "pant1",
+      "pant2"
+    ]
+  }
 }

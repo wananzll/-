@@ -21,3 +21,5 @@ html, body { margin: 0; padding: 0; background: transparent; overflow: hidden; u
 #paper { position: absolute; left: 50%; bottom: 2px; width: 200px; height: 170px; margin-left: -100px;
   background: url(paper.png) center / 100% 100% no-repeat; pointer-events: none;
   transition: width .7s ease, height .7s ease, margin-left .7s ease; }
+
+#dog img.tail { transition: none; }
