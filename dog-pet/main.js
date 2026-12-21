@@ -14,6 +14,15 @@ let drag = null;
 let quiet = false;
 let sound = { on: true, vol: 0.3 };                 // 叫声：默认开、中等音量
 function setSound(p) { sound = Object.assign({}, sound, p); saveState({ sound }); }
+// 陪伴天数：从第一次养它那天算起（老用户用 state.json 创建的日子）
+let since = null;
+const dayKey = (d) => `${d.getFullYear()}-${d.getMonth() + 1}-${d.getDate()}`;
+function companionDays() {
+  if (!since) return 1;
+  const [y, m, d] = since.split('-').map(Number);
+  const t = new Date(); t.setHours(0, 0, 0, 0);
+  return Math.max(1, Math.round((t - new Date(y, m - 1, d)) / 86400000) + 1);
+}
 
 const statePath = () => path.join(app.getPath('userData'), 'state.json');
 function loadState() {
@@ -54,6 +63,12 @@ function sendDog(name) {
 function createWindow() {
   const st = loadState();
   if (st.sound) sound = Object.assign(sound, st.sound);
+  since = st.since;
+  if (!since) {
+    let born = new Date();
+    try { born = fs.statSync(statePath()).birthtime; } catch {}
+    since = dayKey(born); saveState({ since });
+  }
   const oldZoom = Number.isFinite(st.zoom) ? st.zoom : 1;   // 老版本存的位置是 1 倍大小
   setSizeVars(Number.isFinite(st.zoom) ? st.zoom : zoom);
   const wa = screen.getPrimaryDisplay().workArea;
@@ -91,7 +106,7 @@ function createWindow() {
     const msg = {
       x: (p.x - b.x) / zoom, y: (p.y - b.y) / zoom, w: b.width / zoom, h: b.height / zoom,
       idle: powerMonitor.getSystemIdleTime(), quiet, edge, sound,
-      hour: new Date().getHours(), minute: new Date().getMinutes(),
+      hour: new Date().getHours(), minute: new Date().getMinutes(), days: companionDays(),
     };
     const key = JSON.stringify(msg);
     if (key !== lastTick) { lastTick = key; win.webContents.send('tick', msg); }   // 没变化就不发
@@ -109,6 +124,8 @@ function buildMenu() {
   const dogs = listDogs();
   const cur = todaysDog();
   return Menu.buildFromTemplate([
+    { label: `柴柴陪你的第 ${companionDays()} 天`, enabled: false },
+    { type: 'separator' },
     ...(dogs.length > 1 ? [{ label: '换一只狗狗', submenu: dogs.map((d) => {
       let name = d;
       try { name = JSON.parse(fs.readFileSync(path.join(dogsDir(), d, 'dog.json'), 'utf8')).name || d; } catch {}

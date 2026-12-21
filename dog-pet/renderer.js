@@ -206,6 +206,7 @@
     pet: ['被你摸摸好幸福', '你的手好温暖', '最喜欢你摸我了'],
     back: ['你回来啦！好想你', '欢迎回来～'],
   };
+  const DREAMS = ['嗯……骨头……', '呼……呼……', '汪……（小声）', '追到了……嘿嘿', '主人……别走……', '小球……我的……', '香香的……', '嘿嘿……抱抱……'];
   const recentPraise = [];
   let nextPraise = 90 + Math.random() * 120, busySince = 0, lastLongwork = -9999;
   function praise(kind) {
@@ -216,8 +217,23 @@
     say(t, 3600);
     floatFx('heart', mouse.w / 2 - 8, 110);
   }
+  // 陪伴天数：每天第一次见到你时说一句，整十、整百天多冒几颗心
+  function daysTick() {
+    if (!days || idleSec > 60) return false;
+    let said = 0;
+    try { said = Number(localStorage.getItem('daysSaid')) || 0; } catch {}
+    if (said === days) return false;
+    try { localStorage.setItem('daysSaid', String(days)); } catch {}
+    const big = days === 7 || days === 30 || days === 52 || days === 99 || days % 100 === 0 || days % 365 === 0;
+    say(days === 1 ? '今天是我陪你的第一天，请多多关照' : big ? `第 ${days} 天啦！谢谢你一直陪着我` : `今天是我陪你的第 ${days} 天`, 4200);
+    for (let i = 0; i < (big ? 5 : 2); i++) setTimeout(() => floatFx('heart', mouse.w / 2 - 20 + Math.random() * 40, 110), i * 260);
+    bark('happy', { gap: 1 });
+    nextPraise = Math.max(nextPraise, now + 5 * 60);
+    return true;
+  }
   function praiseTick() {
     if (quiet || asleep || act || petting || bridge) return;
+    if (daysTick()) return;
     // 连续在用电脑（中间没离开超过 5 分钟）
     if (idleSec > 300) busySince = now;
     if (now - busySince > 50 * 60 && now - lastLongwork > 45 * 60) { lastLongwork = now; praise('longwork'); nextPraise = now + 8 * 60; return; }
@@ -272,13 +288,13 @@
   // ---------- 状态 ----------
   let now = 0, last = performance.now();
   let mouse = { x: -999, y: -999, w: 260, h: 260 };
-  let idleSec = 0, quiet = false, hour = 12;
+  let idleSec = 0, quiet = false, hour = 12, days = 0;
   let act = null;                  // 正在做的动作
   let cooldown = 0;
   let headHold = 0, pawHold = 0, aboveHold = 0, nearHold = 0;
   let happy = 0, petting = false, nextHeart = 0;
   let lockZone = null;
-  let asleep = false, awaySince = null, sleepSwap = 0;
+  let asleep = false, awaySince = null, sleepSwap = 0, peakIdle = 0, napEnd = 0, nextDream = 0;
   let nextIdle = 15 + Math.random() * 20;
   let lastBedtime = -9999;
   let circle = { sum: 0, ang: null, t0: 0 };
@@ -365,7 +381,9 @@
   }
 
   function goToSleep() {
-    asleep = true; awaySince = now - idleSec;
+    asleep = true; awaySince = now - idleSec; peakIdle = idleSec;
+    napEnd = now + (12 + Math.random() * 13) * 60;   // 你回来接着忙时，它自己睡 12～25 分钟再醒
+    nextDream = now + (3 + Math.random() * 3) * 60;
     const night = hour >= 23 || hour < 6;
     setPose(night ? pick('curl', 'sleep') : pick('sleep', 'curl', 'sidesleep'));
     sleepSwap = now + 90 + Math.random() * 120;
@@ -425,11 +443,23 @@
     // —— 睡觉 / 醒来 ——
     const night = hour >= 23 || hour < 6;
     if (!asleep && !act && !petting && idleSec > (night ? 90 : 240)) goToSleep();
+    // 睡着时很安静：你只是动动鼠标不会吵醒它，点它一下才醒；离开 10 分钟以上回来，它会醒来迎接你
     if (asleep) {
-      if (idleSec < 1.5) { wakeUp(); return; }
+      peakIdle = Math.max(peakIdle, idleSec);
+      if (idleSec < 1.5) {
+        if (peakIdle > 600) { wakeUp(); return; }
+        peakIdle = 0;
+        if (now > napEnd && !(hour >= 23 || hour < 6)) {
+          asleep = false; start('stretch', 1.8, { next: ['tilt', 1.4] }); return;
+        }
+      }
       if (now > sleepSwap) { sleepSwap = now + 90 + Math.random() * 150; setPose(pick(...['sleep', 'curl', 'sidesleep'].sort(() => Math.random() - 0.5))); }
-      if (Math.random() < dt / 9) bark('snore', { gap: 7, k: 0.6 });
-      if (Math.random() < dt / 1.8) floatFx('zz', mouse.w / 2 + 34, 150, Math.random() < 0.5 ? 'z' : 'Z');
+      if (Math.random() < dt / 45) bark('snore', { gap: 30, k: 0.45 });
+      if (Math.random() < dt / 3.5) floatFx('zz', mouse.w / 2 + 34, 150, Math.random() < 0.5 ? 'z' : 'Z');
+      if (now > nextDream) {   // 偶尔说句梦话
+        nextDream = now + (4 + Math.random() * 4) * 60;
+        say(DREAMS[Math.floor(Math.random() * DREAMS.length)], 2800);
+      }
       return;
     }
 
@@ -633,7 +663,7 @@
   host.onDog((d) => loadDog(d));
   host.onTick((d) => {
     mouse = { x: d.x, y: d.y, w: d.w, h: d.h };
-    idleSec = d.idle; quiet = d.quiet; hour = d.hour;
+    idleSec = d.idle; quiet = d.quiet; hour = d.hour; if (d.days) days = d.days;
     if (d.sound) soundCfg = d.sound;
     if (act && act.name === 'walk' && d.edge && Math.sign(d.edge) === act.dir) act.blocked = true;
   });
