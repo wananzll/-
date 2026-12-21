@@ -261,17 +261,21 @@
     if (fed.length >= 3) { say('吃饱饱啦，等会儿再吃～', 2600); start('belly', 2.5); return; }
     fed.push(now);
     act = null;
-    start('beg', 1.0, { next: ['eat', 2.4] });
+    bubbleEl.classList.remove('show');
+    start('beg', 1.0, { treat: true, next: ['eat', 2.4] });
     const sb = sitBox();
     const el = document.createElement('div');
     el.className = 'treat'; el.innerHTML = TREAT;
     el.style.left = '0px'; el.style.top = '0px';
     fxEl.appendChild(el);
-    const x0 = mouse.w - 30, y0 = 10, x1 = sb.cx - 13, y1 = sb.y0 + sb.h * 0.28;
+    // 终点对准作揖时的嘴（beg 图的嘴约在图高 31% 处、比中线偏左一点）
+    const bi = imgs.beg, bh = bi ? parseFloat(bi.style.height) || sb.h : sb.h;
+    const x0 = mouse.w - 30, y0 = 10, x1 = sb.cx + poseDx('beg') * scale - 13 - bh * 0.095, y1 = mouse.h - 22 - bh * 0.69 - 7;
     el.animate([
       { transform: `translate(${x0}px,${y0}px) rotate(0deg) scale(1)` },
       { transform: `translate(${(x0 + x1) / 2}px,${y0 - 8}px) rotate(200deg) scale(1)`, offset: 0.45 },
-      { transform: `translate(${x1}px,${y1}px) rotate(380deg) scale(.5)`, opacity: 0.2 },
+      { transform: `translate(${x1}px,${y1}px) rotate(370deg) scale(.7)`, opacity: 1, offset: 0.92 },
+      { transform: `translate(${x1}px,${y1 + 2}px) rotate(375deg) scale(.3)`, opacity: 0 },
     ], { duration: 950, easing: 'cubic-bezier(.3,.1,.5,1)' }).onfinish = () => el.remove();
   }
   host.onCmd && host.onCmd((c) => { if (c === 'treat' && ready) treat(); });
@@ -415,7 +419,7 @@
     belly: { enter: () => { setPose(pick('kick1', 'belly')); bark('happy'); floatFx('heart', mouse.w / 2 - 8, 120); } },
     roll: { enter: () => setPose('sit') },
     shake: { enter: (a) => { const ps = has('shake1') ? (meta.shakeFramesPaw || 'left') : meta.pawSide; flipFront = (ps === 'right') === (a.side > 0) ? 1 : -1; setPose(pick('shake1', 'shake')); say('握手！', 1500); } },
-    beg: { enter: () => { setPose('beg'); bark('whine', { silentText: true }); say(Math.random() < 0.5 ? '拜托拜托～' : '嘤嘤嘤～', 1800); floatFx('heart', mouse.w / 2 - 8, 110); } },
+    beg: { enter: (a) => { setPose('beg'); if (a.treat) return; bark('whine', { silentText: true }); say(Math.random() < 0.5 ? '拜托拜托～' : '嘤嘤嘤～', 1800); floatFx('heart', mouse.w / 2 - 8, 110); } },
     playbow: { enter: (a) => { facing = a.dir || facing; setPose('playbow'); bark('woof', { gap: 1.5 }); say(a.msg || '来玩嘛！', 1800); } },
     stretch: { enter: () => setPose('stretch') },
     scratch: { enter: () => setPose('scratch') },

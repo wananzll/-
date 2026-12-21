@@ -6,7 +6,7 @@ html, body { margin: 0; padding: 0; background: transparent; overflow: hidden; u
   pointer-events: none; image-rendering: auto; }
 #shadow { position: absolute; left: 50%; bottom: 16px; width: 100px; height: 12px; margin-left: -50px;
   background: radial-gradient(ellipse at center, rgba(120,90,60,.22), rgba(120,90,60,0) 70%); transition: width .3s, margin .3s; }
-#fx { position: absolute; inset: 0; pointer-events: none; overflow: visible; }
+#fx { position: absolute; inset: 0; pointer-events: none; overflow: visible; z-index: 5; }
 .heart, .zz, .spark { position: absolute; pointer-events: none; will-change: transform, opacity; }
 .heart svg { display: block; }
 .zz { font: italic 600 18px "Bubble", "Kaiti SC", "STKaiti", "PingFang SC", serif; color: #8a9bb8; }
