@@ -7,7 +7,7 @@
     'walk1', 'walk2', 'walk3', 'walk4', 'sniff', 'shakeoff',
     'sidesleep', 'curl', 'chase', 'lick', 'rest', 'pant'];
   // 侧面图（按朝向翻转）；画里本来头朝左的在 dog.json 的 faceLeft 里写明
-  const SIDE = new Set(['playbow', 'stretch', 'walk1', 'walk2', 'walk3', 'walk4', 'sniff', 'shakeoff', 'sidesleep', 'lick', 'rest', 'chase', 'sleep', 'curl', 'run', 'stand', 'crouch', 'liedown']);
+  const SIDE = new Set(['playbow', 'stretch', 'walk1', 'walk2', 'walk3', 'walk4', 'sniff', 'shakeoff', 'sidesleep', 'lick', 'rest', 'chase', 'sleep', 'curl', 'run', 'stand', 'crouch', 'liedown', 'fetch']);
   let faceLeft = new Set();
 
   // 连续动画帧（像走路那样一帧帧换图）：dog.json 的 frames 里列出有哪些
@@ -138,9 +138,10 @@
   function showPose(p, instant, seq, bridging) {
     const from = pose;
     pose = p;
+    const gait = /^(walk|run|fetch)/;                              // 走、跑：直接换图不淡入
     if (bridging) { popAt = now; popRise = true; }                 // 从压低处弹起
-    else if (!instant && !seq && !from.startsWith('walk') && !p.startsWith('walk')) { popAt = now; popRise = false; }
-    const fade = instant || seq || bridging || p.startsWith('walk') || from.startsWith('walk') || (cls(p) === 'sit' && cls(from) === 'sit') ? 0 : 0.14;
+    else if (!instant && !seq && !gait.test(from) && !gait.test(p)) { popAt = now; popRise = false; }
+    const fade = instant || seq || bridging || gait.test(p) || gait.test(from) || (cls(p) === 'sit' && cls(from) === 'sit') ? 0 : 0.14;
     imgs[p].style.zIndex = String(++zc);
     for (const q of Object.keys(imgs)) {
       const im = imgs[q];
@@ -332,7 +333,7 @@
     if (done) {
       start('stretch', 1.8, { next: ['hop', 0.7, { next: ['pant', 2.2] }] });
       bark('woof', { gap: 1 });
-      say(`${min} 分钟专注完成！你好棒，歇一会儿吧`, 4200);
+      say('专注完成！你好棒，歇会儿吧', 4200);
       hearts(5);
     } else start('tilt', 1.4);
   }
@@ -430,7 +431,9 @@
     bubbleEl.textContent = t;
     // 气泡贴着头顶：跟着当前姿势的高矮和左右位置走，不跑出窗口
     if (ready) {
-      const b = dogBox(), w = bubbleEl.offsetWidth || 120;
+      bubbleEl.style.fontSize = '';
+      if (bubbleEl.offsetWidth > mouse.w - 8) bubbleEl.style.fontSize = '12px';   // 太长的话字小一号，不被窗口切掉
+      const b = dogBox(bridge && has(bridge.target) ? bridge.target : pose), w = bubbleEl.offsetWidth || 120;
       bubbleEl.style.top = Math.max(4, b.y0 - 26) + 'px';
       bubbleEl.style.left = Math.min(mouse.w - w / 2 - 4, Math.max(w / 2 + 4, b.cx)) + 'px';
     }
@@ -455,10 +458,10 @@
   let wiggle = { flips: 0, lastDir: 0, t0: 0 };
   let lastMouse = { x: 0, y: 0 }, lastFar = true;
 
-  function dogBox() {
-    const im = imgs[pose];
+  function dogBox(p = pose) {
+    const im = imgs[p] || imgs[pose];
     const w = parseFloat(im.style.width) || 100, h = parseFloat(im.style.height) || 100;
-    const cx = mouse.w / 2 + poseDx(pose) * scale, bottom = mouse.h - 22;
+    const cx = mouse.w / 2 + poseDx(p) * scale, bottom = mouse.h - 22;
     return { x0: cx - w / 2, x1: cx + w / 2, y0: bottom - h, y1: bottom, w, h, cx };
   }
   function sitBox() {

@@ -198,16 +198,17 @@ function resizeDog(z) {
 }
 
 // 狗狗自己溜达：横向挪窗口，碰到屏幕边就告诉页面
-let edge = 0, saveTimer = null;
+let edge = 0, saveTimer = null, moveRem = 0;   // moveRem：取整剩下的小数，攒着下次用，来回跑不跑偏
 ipcMain.on('move-by', (_e, dx) => {
   if (!win || drag || !Number.isFinite(dx)) return;
   const b = win.getBounds();
   const wa = screen.getDisplayMatching(b).workArea;
   const minX = wa.x - Math.round(W * 0.25), maxX = wa.x + wa.width - Math.round(W * 0.75);
-  let nx = Math.round(b.x + dx * zoom);
+  const want = b.x + dx * zoom + moveRem;
+  let nx = Math.round(want); moveRem = want - nx;
   edge = 0;
-  if (nx <= minX) { nx = minX; edge = -1; }
-  if (nx >= maxX) { nx = maxX; edge = 1; }
+  if (nx <= minX) { nx = minX; edge = -1; moveRem = 0; }
+  if (nx >= maxX) { nx = maxX; edge = 1; moveRem = 0; }
   if (nx !== b.x) win.setPosition(nx, b.y);
   clearTimeout(saveTimer);
   saveTimer = setTimeout(() => { const c = win.getBounds(); saveState({ x: c.x, y: c.y }); }, 1500);
