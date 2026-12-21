@@ -13,7 +13,8 @@
     "lick",
     "rest",
     "sleep",
-    "curl"
+    "curl",
+    "getup"
   ],
   "frames": [
     "pant1",

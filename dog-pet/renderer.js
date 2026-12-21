@@ -7,7 +7,7 @@
     'walk1', 'walk2', 'walk3', 'walk4', 'sniff', 'shakeoff',
     'sidesleep', 'curl', 'chase', 'lick', 'rest', 'pant'];
   // 侧面图（按朝向翻转）；画里本来头朝左的在 dog.json 的 faceLeft 里写明
-  const SIDE = new Set(['playbow', 'stretch', 'walk1', 'walk2', 'walk3', 'walk4', 'sniff', 'shakeoff', 'sidesleep', 'lick', 'rest', 'chase', 'sleep', 'curl', 'run', 'stand', 'crouch', 'liedown', 'fetch', 'jump']);
+  const SIDE = new Set(['playbow', 'stretch', 'walk1', 'walk2', 'walk3', 'walk4', 'sniff', 'shakeoff', 'sidesleep', 'lick', 'rest', 'chase', 'sleep', 'curl', 'run', 'stand', 'crouch', 'liedown', 'fetch', 'jump', 'getup']);
   let faceLeft = new Set();
 
   // 连续动画帧（像走路那样一帧帧换图）：dog.json 的 frames 里列出有哪些
@@ -120,6 +120,7 @@
     if (bridge && !instant) { bridge.target = p; return; }      // 过渡中：只记下最后要去的姿势
     if (p === pose && !instant) return;
     if (!instant && cls(p) !== cls(pose)) {
+      if (cls(pose) === 'sit' && cls(p) === 'lie') facing = -1;   // 坐姿和 getup 都是头左尾右，趴下也用同一侧，不翻面
       const route = (ROUTE[cls(pose) + '>' + cls(p)] || []).filter((b) => has(b) && b !== pose);
       const fast = !!downAt || (act && act.name === 'follow');
       // 先压低身体（约 0.12 秒），在最低点换图，再弹起来；有过渡姿势就一张张走过去
