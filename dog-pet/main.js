@@ -57,6 +57,10 @@ function sendDog(name) {
   if (!win || !name) return;
   const dir = path.join(dogsDir(), name);
   const meta = JSON.parse(fs.readFileSync(path.join(dir, 'dog.json'), 'utf8'));
+  // 叫声表可以单独放在 sounds/sounds.json（由 tools/做叫声.sh 生成），这样 dog.json 不用改
+  if (!meta.sounds) {
+    try { meta.sounds = JSON.parse(fs.readFileSync(path.join(dir, 'sounds', 'sounds.json'), 'utf8')); } catch {}
+  }
   win.webContents.send('dog', { id: name, dir: 'dogs/' + name, meta });
 }
 
