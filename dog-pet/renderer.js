@@ -7,7 +7,7 @@
     'walk1', 'walk2', 'walk3', 'walk4', 'sniff', 'shakeoff',
     'sidesleep', 'curl', 'chase', 'lick', 'rest', 'pant'];
   // 侧面图（按朝向翻转）；画里本来头朝左的在 dog.json 的 faceLeft 里写明
-  const SIDE = new Set(['playbow', 'stretch', 'walk1', 'walk2', 'walk3', 'walk4', 'sniff', 'shakeoff', 'sidesleep', 'lick', 'rest', 'chase', 'sleep', 'curl', 'run', 'stand', 'crouch', 'liedown', 'fetch']);
+  const SIDE = new Set(['playbow', 'stretch', 'walk1', 'walk2', 'walk3', 'walk4', 'sniff', 'shakeoff', 'sidesleep', 'lick', 'rest', 'chase', 'sleep', 'curl', 'run', 'stand', 'crouch', 'liedown', 'fetch', 'jump']);
   let faceLeft = new Set();
 
   // 连续动画帧（像走路那样一帧帧换图）：dog.json 的 frames 里列出有哪些
@@ -98,14 +98,15 @@
   // ---------- 动作之间的自然衔接 ----------
   // 姿势大类：坐 / 站 / 趴 / 仰躺。跨大类时按路线插过渡姿势（每张约 0.16 秒），不直接跳
   const CLS = {
-    stand: /^(walk|run|sniff|shakeoff|chase|playbow|stretch|stand|fetch)/,
+    stand: /^(walk|run|sniff|shakeoff|chase|playbow|stretch|stand|fetch|jump)/,
     lie: /^(rest|lick|lie|sleep|curl|sidesleep)$/,
     back: /^(belly|kick)/,
   };
   const cls = (p) => CLS.stand.test(p) ? 'stand' : CLS.lie.test(p) ? 'lie' : CLS.back.test(p) ? 'back' : 'sit';
   const ROUTE = {
     'stand>sit': ['stand', 'crouch'], 'sit>stand': ['crouch'],
-    'sit>lie': ['lie'], 'lie>sit': ['lie'],
+    // 趴 ↔ 坐：前腿一点点撑起来（getup1-3），躺下时倒过来
+    'sit>lie': ['getup3', 'getup2', 'getup1'], 'lie>sit': ['getup1', 'getup2', 'getup3'],
     'stand>lie': ['stand', 'liedown'], 'lie>stand': ['liedown', 'crouch'],
     'sit>back': ['tipover'], 'back>sit': ['tipover'],
     'stand>back': ['crouch', 'tipover'], 'back>stand': ['tipover', 'crouch'],
@@ -485,7 +486,7 @@
   }
 
   const ACTS = {
-    hop: { enter: () => { setPose(pick('hop1', 'pant', 'sit')); bark('woof'); } },
+    hop: { enter: () => { if (has('jump1')) { facing = mouse.x >= mouse.w / 2 ? 1 : -1; setPose('jump1'); } else setPose(pick('pant', 'sit')); bark('woof'); } },
     tilt: { enter: () => { setPose('tilt'); } },
     pet: {},
     belly: { enter: () => { setPose(pick('kick1', 'belly')); bark('happy'); floatFx('heart', mouse.w / 2 - 8, 120); } },
@@ -664,9 +665,17 @@
       }
       if (n === 'roll' && act.t > 0.55 && act.t <= 0.85) setPose(pick('kick1', 'belly'));
       if (n === 'roll' && act.t > 0.85 || n === 'belly') play('kick', act.t, 'belly');
-      // 开心跳一下：蹲好抬前脚 → 跳到最高、前脚高举 → 落地前脚还举着
-      if (n === 'hop' && has('hop1')) setPose(act.t < 0.12 ? 'hop1' : act.t < 0.45 ? 'hop2' : 'hop3', false, true);
-      if (n === 'pant' || (n === 'hop' && !has('hop1') && act.t > 0.5)) play('pant', act.t, 'pant');
+      // 开心蹦一下（侧面，像真狗）：压低蓄力 → 后腿一蹬 → 腾空舒展 → 前爪先着地。等过渡姿势走完再开始计时
+      if (n === 'hop' && has('jump1')) {
+        if (bridge) { act.tb = null; act.dur = act.t + 1; }
+        else {
+          if (act.tb == null) { act.tb = act.t; act.dur = act.t + 0.8; }
+          const lt = act.t - act.tb;
+          act.lt = lt;
+          setPose(lt < 0.16 ? 'jump1' : lt < 0.3 ? 'jump2' : lt < 0.55 ? 'jump3' : 'jump4', false, true);
+        }
+      }
+      if (n === 'pant' || (n === 'hop' && !has('jump1') && act.t > 0.5)) play('pant', act.t, 'pant');
       if (n === 'scratch') play('scratch', act.t, 'scratch');
       if (n === 'shakeoff') play('shakeoff', act.t, 'shakeoff');
       if (n === 'shake' && act.t > 0.35 && act.t < act.dur - 0.3) play('shake', act.t, 'shake');
@@ -763,7 +772,7 @@
     if (petting) rot = Math.sin(now * 2.2) * 3 + (mouse.x - mouse.w / 2) / mouse.w * 6;
     if (act) {
       const t = act.t, n = act.name;
-      if (n === 'hop') ty = has('hop1') ? (t > 0.1 && t < 0.5 ? -Math.sin((t - 0.1) / 0.4 * Math.PI) * 24 : 0) : -Math.sin(Math.min(1, t / 0.7) * Math.PI) * 14;
+      if (n === 'hop') ty = has('jump1') ? (act.lt > 0.16 && act.lt < 0.72 ? -Math.sin((act.lt - 0.16) / 0.56 * Math.PI) * 30 : 0) : -Math.sin(Math.min(1, t / 0.7) * Math.PI) * 14;
       if (n === 'roll') {
         if (t < 0.55) { rot = (t / 0.55) * 200; ty = -Math.sin((t / 0.55) * Math.PI) * 16; }
         else if (t < 0.85) rot = 200 + ((t - 0.55) / 0.3) * 160;
@@ -836,7 +845,7 @@
       const dbl = now - lastClick < 0.35; lastClick = now;
       if (asleep) { asleep = false; start('yawn', 1.4, { next: ['tilt', 1.4] }); }
       else if (dbl) start('fetch', 30);
-      else if (!act || act.name === 'rest') { start('hop', 0.7, { next: ['pant', 1.6] }); floatFx('heart', mouse.w / 2 - 8, has('hop1') ? 60 : 110); }
+      else if (!act || act.name === 'rest') { start('hop', 0.7, { next: ['pant', 1.6] }); floatFx('heart', mouse.w / 2 - 8, 80); }
     }
     downAt = null;
   });
