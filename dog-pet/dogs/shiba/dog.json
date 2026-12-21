@@ -47,7 +47,10 @@
     "fetch3",
     "held1",
     "held2",
-    "sitball"
+    "sitball",
+    "hop1",
+    "hop2",
+    "hop3"
   ],
   "shakeFramesPaw": "left",
   "tail": {
@@ -69,6 +72,9 @@
     "beg": 21,
     "shake": 5,
     "scratch": 7,
-    "sitball": 22
+    "sitball": 22,
+    "hop1": 8,
+    "hop2": 8,
+    "hop3": 8
   }
 }

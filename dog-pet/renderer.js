@@ -485,7 +485,7 @@
   }
 
   const ACTS = {
-    hop: { enter: () => { setPose(pick('pant', 'sit')); bark('woof'); } },
+    hop: { enter: () => { setPose(pick('hop1', 'pant', 'sit')); bark('woof'); } },
     tilt: { enter: () => { setPose('tilt'); } },
     pet: {},
     belly: { enter: () => { setPose(pick('kick1', 'belly')); bark('happy'); floatFx('heart', mouse.w / 2 - 8, 120); } },
@@ -664,7 +664,9 @@
       }
       if (n === 'roll' && act.t > 0.55 && act.t <= 0.85) setPose(pick('kick1', 'belly'));
       if (n === 'roll' && act.t > 0.85 || n === 'belly') play('kick', act.t, 'belly');
-      if (n === 'pant' || (n === 'hop' && act.t > 0.5)) play('pant', act.t, 'pant');
+      // 开心跳一下：蹲好抬前脚 → 跳到最高、前脚高举 → 落地前脚还举着
+      if (n === 'hop' && has('hop1')) setPose(act.t < 0.12 ? 'hop1' : act.t < 0.45 ? 'hop2' : 'hop3', false, true);
+      if (n === 'pant' || (n === 'hop' && !has('hop1') && act.t > 0.5)) play('pant', act.t, 'pant');
       if (n === 'scratch') play('scratch', act.t, 'scratch');
       if (n === 'shakeoff') play('shakeoff', act.t, 'shakeoff');
       if (n === 'shake' && act.t > 0.35 && act.t < act.dur - 0.3) play('shake', act.t, 'shake');
@@ -761,7 +763,7 @@
     if (petting) rot = Math.sin(now * 2.2) * 3 + (mouse.x - mouse.w / 2) / mouse.w * 6;
     if (act) {
       const t = act.t, n = act.name;
-      if (n === 'hop') ty = -Math.sin(Math.min(1, t / 0.7) * Math.PI) * 14;
+      if (n === 'hop') ty = has('hop1') ? (t > 0.1 && t < 0.5 ? -Math.sin((t - 0.1) / 0.4 * Math.PI) * 24 : 0) : -Math.sin(Math.min(1, t / 0.7) * Math.PI) * 14;
       if (n === 'roll') {
         if (t < 0.55) { rot = (t / 0.55) * 200; ty = -Math.sin((t / 0.55) * Math.PI) * 16; }
         else if (t < 0.85) rot = 200 + ((t - 0.55) / 0.3) * 160;
@@ -834,7 +836,7 @@
       const dbl = now - lastClick < 0.35; lastClick = now;
       if (asleep) { asleep = false; start('yawn', 1.4, { next: ['tilt', 1.4] }); }
       else if (dbl) start('fetch', 30);
-      else if (!act || act.name === 'rest') { start('hop', 0.7, { next: ['pant', 1.6] }); floatFx('heart', mouse.w / 2 - 8, 110); }
+      else if (!act || act.name === 'rest') { start('hop', 0.7, { next: ['pant', 1.6] }); floatFx('heart', mouse.w / 2 - 8, has('hop1') ? 60 : 110); }
     }
     downAt = null;
   });
