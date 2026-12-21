@@ -20,6 +20,8 @@
     shake: [['shake2', 'shake3'], 3],                     // 握手：伸爪后上下晃
     chase: [['chase1', 'chase2', 'chase3', 'chase4'], 7], // 追尾巴转圈
     rub: [['rub1', 'rub2'], 3],                           // 被摸时蹭手
+    fetch: [['fetch1', 'fetch2', 'fetch3', 'fetch2'], 10], // 叼着球跑回来
+    held: [['held1', 'held1', 'held2'], 2.5],             // 被抱起来，偶尔踢踢腿
   };
   let FRAMES = [];
   let dogDir = '';
@@ -96,7 +98,7 @@
   // ---------- 动作之间的自然衔接 ----------
   // 姿势大类：坐 / 站 / 趴 / 仰躺。跨大类时按路线插过渡姿势（每张约 0.16 秒），不直接跳
   const CLS = {
-    stand: /^(walk|run|sniff|shakeoff|chase|playbow|stretch|stand)/,
+    stand: /^(walk|run|sniff|shakeoff|chase|playbow|stretch|stand|fetch)/,
     lie: /^(rest|lick|lie|sleep|curl|sidesleep)$/,
     back: /^(belly|kick)/,
   };
@@ -278,6 +280,36 @@
       { transform: `translate(${x1}px,${y1 + 2}px) rotate(375deg) scale(.3)`, opacity: 0 },
     ], { duration: 950, easing: 'cubic-bezier(.3,.1,.5,1)' }).onfinish = () => el.remove();
   }
+  // ---------- 丢球（双击或右键菜单）：球飞出去，它跑去追，叼回来放你面前 ----------
+  function throwBall(dir) {
+    const el = document.createElement('div');
+    el.className = 'ball';
+    fxEl.appendChild(el);
+    const sb = sitBox(), x0 = sb.cx - 7, y0 = sb.y0 + sb.h * 0.2, x1 = dir > 0 ? mouse.w + 30 : -40;
+    el.animate([
+      { transform: `translate(${x0}px,${y0}px)` },
+      { transform: `translate(${(x0 + x1) / 2}px,${y0 - 70}px)`, offset: 0.45 },
+      { transform: `translate(${x1}px,${mouse.h - 40}px)` },
+    ], { duration: 700, easing: 'ease-out' }).onfinish = () => el.remove();
+  }
+  function stepFetch(dt) {
+    const a = act;
+    const run = (speed, anim) => {
+      play(anim, a.t, 'walk1');
+      a.acc += facing * speed * dt;
+      if (Math.abs(a.acc) >= 1) { const m = Math.trunc(a.acc); a.acc -= m; host.moveBy(m); if (a.phase === 'out') a.out += Math.abs(m); else a.out -= Math.abs(m); }
+    };
+    if (a.phase === 'throw' && a.t > 0.45) { a.phase = 'out'; a.goal = 220 + Math.random() * 200; a.blocked = false; }
+    else if (a.phase === 'out') {
+      run(170, 'run');
+      if (a.out >= a.goal || a.blocked) { a.phase = 'pick'; a.t0 = a.t; setPose('sniff'); }
+    } else if (a.phase === 'pick' && a.t - a.t0 > 0.6) { a.phase = 'back'; facing = -a.dir; a.blocked = false; }
+    else if (a.phase === 'back') {
+      run(140, 'fetch');
+      if (a.out <= 0 || a.blocked) { a.phase = 'give'; a.t0 = a.t; setPose(pick('sitball', 'sit')); bark('happy', { gap: 1 }); say('给你！再扔一次嘛', 2600); hearts(3); }
+    } else if (a.phase === 'give' && a.t - a.t0 > 2.4) { a.t = a.dur; }
+  }
+
   // ---------- 专注陪伴（右键菜单）：它趴在旁边安安静静陪你，到点了起来夸你 ----------
   let focus = null;
   const focusEl = document.createElement('div');
@@ -313,6 +345,7 @@
     if (!ready) return;
     if (c === 'treat') { if (focus) stopFocus(false); treat(); }
     else if (c === 'focus-stop') stopFocus(false);
+    else if (c === 'fetch') { if (focus) stopFocus(false); asleep = false; start('fetch', 30); }
     else if (/^focus:\d+$/.test(c)) startFocus(Number(c.split(':')[1]));
   });
   const DREAMS = ['嗯……骨头……', '呼……呼……', '汪……（小声）', '追到了……嘿嘿', '主人……别走……', '小球……我的……', '香香的……', '嘿嘿……抱抱……'];
@@ -468,6 +501,12 @@
     ball: { enter: () => { setPose('ball'); bark('woof'); say('我们来玩球吧？', 2200); } },
     chase: { enter: () => setPose(pick('chase', 'sit')) },
     walk: { enter: (a) => { facing = a.dir; a.dist = 0; } },
+    land: { enter: () => { setPose(pick('crouch', 'sit'), true); } },
+    fetch: { enter: (a) => {
+      a.dir = a.dir || (Math.random() < 0.5 ? -1 : 1); a.phase = 'throw'; a.out = 0; a.acc = 0;
+      facing = a.dir; setPose('playbow'); bark('woof', { gap: 1 });
+      throwBall(a.dir);
+    } },
     eat: { enter: () => {
       setPose(pick('pant', 'sit')); bark('eat', { gap: 0.5 });
       setTimeout(() => say(['好吃！谢谢你～', '嘎嘣脆～', '你给的最好吃了', '还想要……嘿嘿'][Math.floor(Math.random() * 4)], 2600), 350);
@@ -564,6 +603,8 @@
     const r = relTo(b);
     const overDog = r.u > 0.1 && r.u < 0.9 && r.v > 0.05 && r.v < 1.0;
     host.overDog(overDog || overAsk());
+    // 被抱着（拖动窗口）：悬在半空，偶尔踢踢腿
+    if (downAt && downAt.dragging) { if (has('held1')) play('held', now - downAt.t0, 'sit'); return; }
     const mdx = mouse.x - lastMouse.x, mdy = mouse.y - lastMouse.y;
     const moved = Math.abs(mdx) + Math.abs(mdy) > 1;
     lastMouse = { x: mouse.x, y: mouse.y };
@@ -607,6 +648,7 @@
         if (Math.abs(act.acc) >= 1) { const m = Math.trunc(act.acc); act.acc -= m; host.moveBy(m); }
         if (act.blocked) act.t = act.dur;
       }
+      if (n === 'fetch') stepFetch(dt);
       if (n === 'follow') {
         // 追着鼠标走（邀玩之后）
         const gx = mouse.x - mouse.w / 2;
@@ -633,7 +675,7 @@
       if (n === 'ball' && overDog && act.t > 0.5 && !act.got) {
         act.got = true; act.t = act.dur - 0.1;
         floatFx('heart', mouse.w / 2 - 8, 110);
-        act.next = ['playbow', 1.6, { msg: '再扔一次！', next: ['pant', 2] }];
+        act.next = ['fetch', 30];
       }
       if (n === 'rest' && (overDog || (moved && Math.abs(mouse.x - mouse.w / 2) < 120 && mouse.y > 40))) {
         if (!act.looked) { act.looked = true; act.t = Math.max(act.t, act.dur - 1.2); act.next = ['tilt', 1.6]; }
@@ -778,16 +820,17 @@
     if (downAt && !downAt.dragging && Math.hypot(e.screenX - downAt.x, e.screenY - downAt.y) > 4) {
       downAt.dragging = true; host.dragStart();
       if (asleep) { asleep = false; }
-      act = null; setPose('sit');
+      act = null; downAt.t0 = now;
+      if (has('held1')) { setPose('held1', true); say(Math.random() < 0.5 ? '哇，飞起来啦～' : '抱抱！', 1600); } else setPose('sit');
     }
   });
   window.addEventListener('mouseup', () => {
-    if (downAt && downAt.dragging) { host.dragEnd(); start('shakeoff', 1.1); }
+    if (downAt && downAt.dragging) { host.dragEnd(); start('land', 0.35, { next: ['shakeoff', 1.1] }); }
     else if (downAt && focus) { say(`还剩 ${focus.shown} 分钟，加油～`, 2000); floatFx('heart', mouse.w / 2 - 8, 110); }
     else if (downAt) {
       const dbl = now - lastClick < 0.35; lastClick = now;
       if (asleep) { asleep = false; start('yawn', 1.4, { next: ['tilt', 1.4] }); }
-      else if (dbl) start('ball', 6);
+      else if (dbl) start('fetch', 30);
       else if (!act || act.name === 'rest') { start('hop', 0.7, { next: ['pant', 1.6] }); floatFx('heart', mouse.w / 2 - 8, 110); }
     }
     downAt = null;
@@ -800,6 +843,7 @@
     idleSec = d.idle; quiet = d.quiet; hour = d.hour; if (d.days) days = d.days; if ('remind' in d) remind = d.remind;
     if (d.sound) soundCfg = d.sound;
     if (act && act.name === 'walk' && d.edge && Math.sign(d.edge) === act.dir) act.blocked = true;
+    if (act && act.name === 'fetch' && d.edge && Math.sign(d.edge) === facing) act.blocked = true;
   });
   // 调试用：在开发者工具里 __dog.start('walk', 3, {dir: 1, speed: 40})
   window.__dog = { start, praise, treat, ask: showAsk, focus: startFocus, stopFocus, state: () => ({ pose, act: act && act.name, asleep, facing, bridge: bridge && bridge.queue.join(',') }) };

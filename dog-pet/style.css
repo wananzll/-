@@ -35,6 +35,8 @@ html, body { margin: 0; padding: 0; background: transparent; overflow: hidden; u
   font: 11px "Bubble", "Kaiti SC", serif; color: #8a6d55; background: rgba(255,253,248,.85); border-radius: 8px;
   padding: 0 7px; white-space: nowrap; pointer-events: none; }
 #focus.show { opacity: .9; }
+.ball { position: absolute; left: 0; top: 0; width: 14px; height: 14px; border-radius: 50%; pointer-events: none;
+  background: radial-gradient(circle at 35% 35%, #f3a39a, #d9675c 60%, #b9534a); will-change: transform; }
 .treat { position: absolute; pointer-events: none; will-change: transform; }
 #bubble.show { opacity: 1; transform: translate(-50%, 0) scale(1); }
 
