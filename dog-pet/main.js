@@ -140,6 +140,11 @@ function buildMenu() {
       } };
     }) }] : []),
     { label: '喂零食 🦴', click: () => win && win.webContents.send('cmd', 'treat') },
+    { label: '专注陪伴', submenu: [
+      ...[25, 45, 60].map((m) => ({ label: `${m} 分钟`, click: () => win && win.webContents.send('cmd', 'focus:' + m) })),
+      { type: 'separator' },
+      { label: '结束专注', click: () => win && win.webContents.send('cmd', 'focus-stop') },
+    ] },
     { type: 'separator' },
     { label: '声音', submenu: [
       { label: '出声', type: 'checkbox', checked: sound.on, click: (m) => setSound({ on: m.checked }) },

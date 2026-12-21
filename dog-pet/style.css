@@ -31,6 +31,10 @@ html, body { margin: 0; padding: 0; background: transparent; overflow: hidden; u
 #ask button:hover { background: #f2dcc6; }
 #ask::after { content: ""; position: absolute; left: 50%; bottom: -5px; margin-left: -5px;
   border: 5px solid transparent; border-bottom: 0; border-top-color: #fffdf8; }
+#focus { position: absolute; left: 50%; bottom: 2px; transform: translateX(-50%); opacity: 0; transition: opacity .5s;
+  font: 11px "Bubble", "Kaiti SC", serif; color: #8a6d55; background: rgba(255,253,248,.85); border-radius: 8px;
+  padding: 0 7px; white-space: nowrap; pointer-events: none; }
+#focus.show { opacity: .9; }
 .treat { position: absolute; pointer-events: none; will-change: transform; }
 #bubble.show { opacity: 1; transform: translate(-50%, 0) scale(1); }
 

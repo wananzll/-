@@ -278,7 +278,43 @@
       { transform: `translate(${x1}px,${y1 + 2}px) rotate(375deg) scale(.3)`, opacity: 0 },
     ], { duration: 950, easing: 'cubic-bezier(.3,.1,.5,1)' }).onfinish = () => el.remove();
   }
-  host.onCmd && host.onCmd((c) => { if (c === 'treat' && ready) treat(); });
+  // ---------- 专注陪伴（右键菜单）：它趴在旁边安安静静陪你，到点了起来夸你 ----------
+  let focus = null;
+  const focusEl = document.createElement('div');
+  focusEl.id = 'focus';
+  document.getElementById('stage').appendChild(focusEl);
+  function startFocus(min) {
+    if (asking) closeAsk();
+    asleep = false; act = null; petting = false;
+    focus = { until: now + min * 60, min, shown: -1 };
+    bubbleEl.classList.remove('show');
+    start('rest', 1e9);
+    say(`好，陪你专注 ${min} 分钟～`, 2600);
+    focusEl.classList.add('show');
+  }
+  function stopFocus(done) {
+    if (!focus) return;
+    const min = focus.min; focus = null;
+    focusEl.classList.remove('show');
+    act = null;
+    if (done) {
+      start('stretch', 1.8, { next: ['hop', 0.7, { next: ['pant', 2.2] }] });
+      bark('woof', { gap: 1 });
+      say(`${min} 分钟专注完成！你好棒，歇一会儿吧`, 4200);
+      hearts(5);
+    } else start('tilt', 1.4);
+  }
+  function focusTick() {
+    const left = Math.max(0, Math.ceil((focus.until - now) / 60));
+    if (left !== focus.shown) { focus.shown = left; focusEl.textContent = `陪你专注中 · 还剩 ${left} 分钟`; }
+    if (now >= focus.until) stopFocus(true);
+  }
+  host.onCmd && host.onCmd((c) => {
+    if (!ready) return;
+    if (c === 'treat') { if (focus) stopFocus(false); treat(); }
+    else if (c === 'focus-stop') stopFocus(false);
+    else if (/^focus:\d+$/.test(c)) startFocus(Number(c.split(':')[1]));
+  });
   const DREAMS = ['嗯……骨头……', '呼……呼……', '汪……（小声）', '追到了……嘿嘿', '主人……别走……', '小球……我的……', '香香的……', '嘿嘿……抱抱……'];
   const recentPraise = [];
   let nextPraise = 90 + Math.random() * 120, busySince = 0, lastLongwork = -9999;
@@ -532,6 +568,9 @@
     const moved = Math.abs(mdx) + Math.abs(mdy) > 1;
     lastMouse = { x: mouse.x, y: mouse.y };
 
+    // —— 专注陪伴：只安静趴着，别的都不做 ——
+    if (focus) { focusTick(); if (focus && !act) start('rest', 1e9); return; }
+
     // —— 睡觉 / 醒来 ——
     const night = hour >= 23 || hour < 6;
     if (!asleep && !act && !petting && idleSec > (night ? 90 : 240)) goToSleep();
@@ -718,6 +757,7 @@
 
   // 省电：没在做动作、鼠标也不在旁边时，每秒只画约 12 次（呼吸够用）
   function calm() {
+    if (focus && !bridge && !downAt && now - popAt > 0.4) return true;   // 专注时趴着不动，也省电
     if (act || petting || downAt || bridge || now < wagUntil || now - popAt < 0.4) return false;
     return mouse.x < -60 || mouse.y < -60 || mouse.x > mouse.w + 60 || mouse.y > mouse.h + 60 || asleep;
   }
@@ -743,6 +783,7 @@
   });
   window.addEventListener('mouseup', () => {
     if (downAt && downAt.dragging) { host.dragEnd(); start('shakeoff', 1.1); }
+    else if (downAt && focus) { say(`还剩 ${focus.shown} 分钟，加油～`, 2000); floatFx('heart', mouse.w / 2 - 8, 110); }
     else if (downAt) {
       const dbl = now - lastClick < 0.35; lastClick = now;
       if (asleep) { asleep = false; start('yawn', 1.4, { next: ['tilt', 1.4] }); }
@@ -761,6 +802,6 @@
     if (act && act.name === 'walk' && d.edge && Math.sign(d.edge) === act.dir) act.blocked = true;
   });
   // 调试用：在开发者工具里 __dog.start('walk', 3, {dir: 1, speed: 40})
-  window.__dog = { start, praise, treat, ask: showAsk, state: () => ({ pose, act: act && act.name, asleep, facing, bridge: bridge && bridge.queue.join(',') }) };
+  window.__dog = { start, praise, treat, ask: showAsk, focus: startFocus, stopFocus, state: () => ({ pose, act: act && act.name, asleep, facing, bridge: bridge && bridge.queue.join(',') }) };
   requestAnimationFrame(frame);
 })();
