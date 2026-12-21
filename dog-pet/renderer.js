@@ -215,7 +215,7 @@
   // ---------- 问问你今天心情怎样（一天最多一次，点一下就好，不点也没关系） ----------
   const askEl = document.getElementById('ask');
   const MOODS = [
-    ['开心', () => { say('太好啦！我也好开心', 3000); start('hop', 0.7, { next: ['pant', 2] }); hearts(3); }],
+    ['开心', () => { start('hop', 0.7, { next: ['pant', 2] }); hearts(3); setTimeout(() => say('太好啦！我也好开心', 3000), 700); }],   // 落地再说，免得气泡挡脸
     ['还行', () => { say('嗯嗯，我陪着你慢慢来', 3200); start('tilt', 2); hearts(1); }],
     ['有点累', () => { say('抱抱你，累了就歇一会儿', 3600); start('belly', 3); bark('whine', { silentText: true }); hearts(4); }],
   ];

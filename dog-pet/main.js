@@ -1,5 +1,10 @@
 // 了了的狗狗 —— 水彩小狗桌宠（主进程）
 const { app, BrowserWindow, screen, ipcMain, Menu, Tray, powerMonitor, nativeImage } = require('electron');
+
+// 小错误只记日志，不弹英文报错框（弹框会让狗狗卡住不动）
+process.on('uncaughtException', (e) => {
+  try { require('fs').appendFileSync(require('path').join(app.getPath('userData'), 'error.log'), `${new Date().toISOString()} ${e && e.stack || e}\n`); } catch {}
+});
 const path = require('path');
 const fs = require('fs');
 
@@ -93,7 +98,7 @@ function createWindow() {
   win.setAlwaysOnTop(true, 'floating');
   win.setVisibleOnAllWorkspaces(true, { visibleOnFullScreen: false });
   win.setIgnoreMouseEvents(true, { forward: true });
-  win.setPosition(x, y);   // 贴着屏幕边时，系统建窗会往里挪，这里再放回原处
+  win.setPosition(Math.round(x) || 0, Math.round(y) || 0);   // 贴着屏幕边时，系统建窗会往里挪，这里再放回原处
   win.loadFile('index.html');
   win.webContents.on('did-finish-load', () => { win.webContents.setZoomFactor(zoom); sendDog(todaysDog()); lastTick = ''; });
 
@@ -107,7 +112,7 @@ function createWindow() {
     const far = p.x < b.x - 300 || p.x > b.x + b.width + 300 || p.y < b.y - 300 || p.y > b.y + b.height + 300;
     if (far && !drag && (tickN++ % 3) !== 0) return;
     if (drag) {
-      win.setPosition(Math.round(p.x - drag.dx), Math.round(p.y - drag.dy));
+      win.setPosition(Math.round(p.x - drag.dx) || 0, Math.round(p.y - drag.dy) || 0);
     }
     const msg = {
       x: (p.x - b.x) / zoom, y: (p.y - b.y) / zoom, w: b.width / zoom, h: b.height / zoom,
@@ -205,7 +210,7 @@ ipcMain.on('move-by', (_e, dx) => {
   const wa = screen.getDisplayMatching(b).workArea;
   const minX = wa.x - Math.round(W * 0.25), maxX = wa.x + wa.width - Math.round(W * 0.75);
   const want = b.x + dx * zoom + moveRem;
-  let nx = Math.round(want); moveRem = want - nx;
+  let nx = Math.round(want) || 0; moveRem = want - nx;   // || 0：-0 会让 setPosition 报错弹框、整只狗卡死
   edge = 0;
   if (nx <= minX) { nx = minX; edge = -1; moveRem = 0; }
   if (nx >= maxX) { nx = maxX; edge = 1; moveRem = 0; }
