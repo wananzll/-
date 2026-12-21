@@ -7,4 +7,5 @@ contextBridge.exposeInMainWorld('dogHost', {
   dragEnd: () => ipcRenderer.send('drag-end'),
   menu: () => ipcRenderer.send('context-menu'),
   moveBy: (dx) => ipcRenderer.send('move-by', dx),
+  onCmd: (fn) => ipcRenderer.on('cmd', (_e, c) => fn(c)),
 });

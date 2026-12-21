@@ -205,7 +205,76 @@
     longwork: ['你忙了好久啦，起来伸个懒腰吧', '眼睛累了吧？看看远处歇一歇', '喝口水好不好？我等你'],
     pet: ['被你摸摸好幸福', '你的手好温暖', '最喜欢你摸我了'],
     back: ['你回来啦！好想你', '欢迎回来～'],
+    water: ['喝口水吧，我陪你～', '该喝水啦，咕嘟咕嘟', '水杯空了吗？去倒一杯吧'],
   };
+  let lastWater = 0;   // 开机后先忙够 30 分钟才提醒第一次，之后至少隔 90 分钟
+
+  // ---------- 问问你今天心情怎样（一天最多一次，点一下就好，不点也没关系） ----------
+  const askEl = document.getElementById('ask');
+  const MOODS = [
+    ['开心', () => { say('太好啦！我也好开心', 3000); start('hop', 0.7, { next: ['pant', 2] }); hearts(3); }],
+    ['还行', () => { say('嗯嗯，我陪着你慢慢来', 3200); start('tilt', 2); hearts(1); }],
+    ['有点累', () => { say('抱抱你，累了就歇一会儿', 3600); start('belly', 3); bark('whine', { silentText: true }); hearts(4); }],
+  ];
+  let asking = false, askUntil = 0;
+  askEl.querySelector('.q').textContent = '今天心情怎么样呀？';
+  for (const [label, fn] of MOODS) {
+    const btn = document.createElement('button');
+    btn.textContent = label;
+    btn.addEventListener('click', (e) => { e.stopPropagation(); closeAsk(); fn(); });
+    askEl.querySelector('.opts').appendChild(btn);
+  }
+  function overAsk() {
+    if (!asking) return false;
+    const r = askEl.getBoundingClientRect();
+    return mouse.x >= r.left - 4 && mouse.x <= r.right + 4 && mouse.y >= r.top - 4 && mouse.y <= r.bottom + 6;
+  }
+  function closeAsk() { asking = false; askEl.classList.remove('show'); lockZone = 'above'; }
+  function moodTick() {
+    if (asking) { if (now > askUntil) closeAsk(); return true; }
+    if (hour < 10 || hour >= 21 || idleSec > 30 || now < 20 * 60) return false;
+    const today = new Date().toDateString();
+    let done = '';
+    try { done = localStorage.getItem('moodDay') || ''; } catch {}
+    if (done === today || Math.random() > 0.02) return false;   // 条件满足后随机过一会儿再问，不显得刻板
+    try { localStorage.setItem('moodDay', today); } catch {}
+    showAsk();
+    return true;
+  }
+  function showAsk() {
+    const b = dogBox();
+    bubbleEl.classList.remove('show');
+    askEl.classList.add('show');
+    askEl.style.top = Math.max(4, b.y0 - askEl.offsetHeight - 6) + 'px';
+    asking = true; askUntil = now + 15; lockZone = 'above';
+    setPose('tilt');
+  }
+  function hearts(n) { for (let i = 0; i < n; i++) setTimeout(() => floatFx('heart', mouse.w / 2 - 20 + Math.random() * 40, 110), i * 240); }
+
+  // ---------- 喂零食（右键菜单）：小骨头饼干飞过去，它跳起来接住吃掉。不会饿肚子，喂不喂都行 ----------
+  const TREAT = '<svg width="26" height="14" viewBox="0 0 26 14"><path d="M5 2.2a2.6 2.6 0 0 1 4.4 1.6h7.2A2.6 2.6 0 1 1 21 6.9a2.6 2.6 0 1 1-4.4 3.3H9.4A2.6 2.6 0 1 1 5 7.1a2.6 2.6 0 1 1 0-4.9z" fill="#e2b77f" stroke="#a87a4c" stroke-width=".9"/></svg>';
+  const fed = [];
+  function treat() {
+    if (asleep) { asleep = false; }
+    if (asking) closeAsk();
+    while (fed.length && now - fed[0] > 600) fed.shift();
+    if (fed.length >= 3) { say('吃饱饱啦，等会儿再吃～', 2600); start('belly', 2.5); return; }
+    fed.push(now);
+    act = null;
+    start('beg', 1.0, { next: ['eat', 2.4] });
+    const sb = sitBox();
+    const el = document.createElement('div');
+    el.className = 'treat'; el.innerHTML = TREAT;
+    el.style.left = '0px'; el.style.top = '0px';
+    fxEl.appendChild(el);
+    const x0 = mouse.w - 30, y0 = 10, x1 = sb.cx - 13, y1 = sb.y0 + sb.h * 0.28;
+    el.animate([
+      { transform: `translate(${x0}px,${y0}px) rotate(0deg) scale(1)` },
+      { transform: `translate(${(x0 + x1) / 2}px,${y0 - 8}px) rotate(200deg) scale(1)`, offset: 0.45 },
+      { transform: `translate(${x1}px,${y1}px) rotate(380deg) scale(.5)`, opacity: 0.2 },
+    ], { duration: 950, easing: 'cubic-bezier(.3,.1,.5,1)' }).onfinish = () => el.remove();
+  }
+  host.onCmd && host.onCmd((c) => { if (c === 'treat' && ready) treat(); });
   const DREAMS = ['嗯……骨头……', '呼……呼……', '汪……（小声）', '追到了……嘿嘿', '主人……别走……', '小球……我的……', '香香的……', '嘿嘿……抱抱……'];
   const recentPraise = [];
   let nextPraise = 90 + Math.random() * 120, busySince = 0, lastLongwork = -9999;
@@ -232,11 +301,13 @@
     return true;
   }
   function praiseTick() {
-    if (quiet || asleep || act || petting || bridge) return;
+    if (quiet || asleep || act || petting || bridge || asking) return;
     if (daysTick()) return;
     // 连续在用电脑（中间没离开超过 5 分钟）
     if (idleSec > 300) busySince = now;
-    if (now - busySince > 50 * 60 && now - lastLongwork > 45 * 60) { lastLongwork = now; praise('longwork'); nextPraise = now + 8 * 60; return; }
+    if (remind && now - busySince > 50 * 60 && now - lastLongwork > 45 * 60) { lastLongwork = now; praise('longwork'); nextPraise = now + 8 * 60; return; }
+    if (remind && idleSec < 60 && now - busySince > 30 * 60 && now - lastWater > 90 * 60) { lastWater = now; praise('water'); start('tilt', 2); nextPraise = now + 8 * 60; return; }
+    if (moodTick()) return;
     if (now < nextPraise || idleSec > 60) return;
     nextPraise = now + (8 + Math.random() * 7) * 60;
     const h = hour;
@@ -257,9 +328,13 @@
     const gap = (opts && opts.gap) || 2.5;
     if (now - lastSound < 0.9 || now - (soundLast[ev] || -99) < gap) return;
     lastSound = now; soundLast[ev] = now;
-    const a = new Audio(dogDir + '/sounds/' + list[Math.floor(Math.random() * list.length)]);
+    const file = list[Math.floor(Math.random() * list.length)];
+    const a = new Audio(dogDir + '/sounds/' + file);
     a.volume = Math.max(0, Math.min(1, soundCfg.vol * (hour >= 22 || late ? 0.5 : 1) * ((opts && opts.k) || 1)));
     a.play().catch(() => {});
+    // 嘤嘤叫的时候，气泡里也冒出“嘤嘤嘤～”（正在说别的话就不打断）
+    if (/^whine/.test(file) && !(opts && opts.silentText) && !bubbleEl.classList.contains('show')) say(Math.random() < 0.6 ? '嘤嘤嘤～' : '嘤～', 1500);
+    return file;
   }
 
   // ---------- 小特效 ----------
@@ -294,7 +369,7 @@
   // ---------- 状态 ----------
   let now = 0, last = performance.now();
   let mouse = { x: -999, y: -999, w: 260, h: 260 };
-  let idleSec = 0, quiet = false, hour = 12, days = 0;
+  let idleSec = 0, quiet = false, hour = 12, days = 0, remind = true;
   let act = null;                  // 正在做的动作
   let cooldown = 0;
   let headHold = 0, pawHold = 0, aboveHold = 0, nearHold = 0;
@@ -340,7 +415,7 @@
     belly: { enter: () => { setPose(pick('kick1', 'belly')); bark('happy'); floatFx('heart', mouse.w / 2 - 8, 120); } },
     roll: { enter: () => setPose('sit') },
     shake: { enter: (a) => { const ps = has('shake1') ? (meta.shakeFramesPaw || 'left') : meta.pawSide; flipFront = (ps === 'right') === (a.side > 0) ? 1 : -1; setPose(pick('shake1', 'shake')); say('握手！', 1500); } },
-    beg: { enter: () => { setPose('beg'); bark('whine'); say('拜托拜托～', 1800); } },
+    beg: { enter: () => { setPose('beg'); bark('whine', { silentText: true }); say(Math.random() < 0.5 ? '拜托拜托～' : '嘤嘤嘤～', 1800); floatFx('heart', mouse.w / 2 - 8, 110); } },
     playbow: { enter: (a) => { facing = a.dir || facing; setPose('playbow'); bark('woof', { gap: 1.5 }); say(a.msg || '来玩嘛！', 1800); } },
     stretch: { enter: () => setPose('stretch') },
     scratch: { enter: () => setPose('scratch') },
@@ -353,6 +428,11 @@
     ball: { enter: () => { setPose('ball'); bark('woof'); say('我们来玩球吧？', 2200); } },
     chase: { enter: () => setPose(pick('chase', 'sit')) },
     walk: { enter: (a) => { facing = a.dir; a.dist = 0; } },
+    eat: { enter: () => {
+      setPose(pick('pant', 'sit')); bark('eat', { gap: 0.5 });
+      setTimeout(() => say(['好吃！谢谢你～', '嘎嘣脆～', '你给的最好吃了', '还想要……嘿嘿'][Math.floor(Math.random() * 4)], 2600), 350);
+      hearts(3);
+    } },
   };
 
   function detectCircle() {
@@ -415,6 +495,7 @@
     const table = [
       ['walk', quiet ? 0 : 26], ['sniff', 10], ['scratch', 8], ['yawn', night ? 14 : 6], ['stretch', 6],
       ['shakeoff', 5], ['lick', 6], ['rest', 10], ['tilt', 6], ['chase', quiet ? 0 : 4], ['ball', quiet ? 0 : 4], ['pant', 5],
+      ['beg', quiet || hour >= 23 || hour < 7 ? 0 : 3],   // 偶尔自己来撒个娇：作揖、嘤嘤、冒颗心
     ];
     let sum = table.reduce((s, x) => s + x[1], 0), r = Math.random() * sum;
     let name = 'tilt';
@@ -433,6 +514,7 @@
     else if (name === 'tilt') start('tilt', 2);
     else if (name === 'chase') start('chase', 2.2);
     else if (name === 'ball') start('ball', 6);
+    else if (name === 'beg') start('beg', 2.4);
     else start('pant', 3);
   }
 
@@ -441,7 +523,7 @@
     const b = dogBox();
     const r = relTo(b);
     const overDog = r.u > 0.1 && r.u < 0.9 && r.v > 0.05 && r.v < 1.0;
-    host.overDog(overDog);
+    host.overDog(overDog || overAsk());
     const mdx = mouse.x - lastMouse.x, mdy = mouse.y - lastMouse.y;
     const moved = Math.abs(mdx) + Math.abs(mdy) > 1;
     lastMouse = { x: mouse.x, y: mouse.y };
@@ -518,6 +600,7 @@
     }
 
     if (now < cooldown) return;
+    if (asking) { if (now > askUntil) closeAsk(); return; }   // 问心情时不做别的，免得你去点按钮时它跑开
 
     // —— 鼠标互动 ——
     if (detectCircle()) { start('roll', 4.5); return; }
@@ -646,7 +729,7 @@
 
   // ---------- 鼠标：点一下、拖动、双击、右键 ----------
   let downAt = null, lastClick = 0;
-  window.addEventListener('mousedown', (e) => { if (e.button === 0) downAt = { x: e.screenX, y: e.screenY }; });
+  window.addEventListener('mousedown', (e) => { if (e.button === 0 && !askEl.contains(e.target)) downAt = { x: e.screenX, y: e.screenY }; });
   window.addEventListener('mousemove', (e) => {
     if (downAt && !downAt.dragging && Math.hypot(e.screenX - downAt.x, e.screenY - downAt.y) > 4) {
       downAt.dragging = true; host.dragStart();
@@ -669,11 +752,11 @@
   host.onDog((d) => loadDog(d));
   host.onTick((d) => {
     mouse = { x: d.x, y: d.y, w: d.w, h: d.h };
-    idleSec = d.idle; quiet = d.quiet; hour = d.hour; if (d.days) days = d.days;
+    idleSec = d.idle; quiet = d.quiet; hour = d.hour; if (d.days) days = d.days; if ('remind' in d) remind = d.remind;
     if (d.sound) soundCfg = d.sound;
     if (act && act.name === 'walk' && d.edge && Math.sign(d.edge) === act.dir) act.blocked = true;
   });
   // 调试用：在开发者工具里 __dog.start('walk', 3, {dir: 1, speed: 40})
-  window.__dog = { start, praise, state: () => ({ pose, act: act && act.name, asleep, facing, bridge: bridge && bridge.queue.join(',') }) };
+  window.__dog = { start, praise, treat, ask: showAsk, state: () => ({ pose, act: act && act.name, asleep, facing, bridge: bridge && bridge.queue.join(',') }) };
   requestAnimationFrame(frame);
 })();

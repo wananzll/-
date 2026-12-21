@@ -12,6 +12,7 @@ let tray = null;
 let ignoring = true;
 let drag = null;
 let quiet = false;
+let remind = true;                                  // 提醒喝水、起来走走（很少提醒）
 let sound = { on: true, vol: 0.3 };                 // 叫声：默认开、中等音量
 function setSound(p) { sound = Object.assign({}, sound, p); saveState({ sound }); }
 // 陪伴天数：从第一次养它那天算起（老用户用 state.json 创建的日子）
@@ -67,6 +68,7 @@ function sendDog(name) {
 function createWindow() {
   const st = loadState();
   if (st.sound) sound = Object.assign(sound, st.sound);
+  if (typeof st.remind === 'boolean') remind = st.remind;
   since = st.since;
   if (!since) {
     let born = new Date();
@@ -109,7 +111,7 @@ function createWindow() {
     }
     const msg = {
       x: (p.x - b.x) / zoom, y: (p.y - b.y) / zoom, w: b.width / zoom, h: b.height / zoom,
-      idle: powerMonitor.getSystemIdleTime(), quiet, edge, sound,
+      idle: powerMonitor.getSystemIdleTime(), quiet, edge, sound, remind,
       hour: new Date().getHours(), minute: new Date().getMinutes(), days: companionDays(),
     };
     const key = JSON.stringify(msg);
@@ -137,6 +139,8 @@ function buildMenu() {
         saveState({ pickedDay: new Date().toDateString(), pickedDog: d }); sendDog(d);
       } };
     }) }] : []),
+    { label: '喂零食 🦴', click: () => win && win.webContents.send('cmd', 'treat') },
+    { type: 'separator' },
     { label: '声音', submenu: [
       { label: '出声', type: 'checkbox', checked: sound.on, click: (m) => setSound({ on: m.checked }) },
       { type: 'separator' },
@@ -144,6 +148,7 @@ function buildMenu() {
         label: n, type: 'radio', checked: Math.abs(sound.vol - v) < 0.01, click: () => setSound({ vol: v }),
       })),
     ] },
+    { label: '提醒我喝水、起来走走', type: 'checkbox', checked: remind, click: (m) => { remind = m.checked; saveState({ remind }); } },
     { label: '安静模式（不主动撒娇）', type: 'checkbox', checked: quiet, click: (m) => { quiet = m.checked; } },
     { label: '开机自动出现', type: 'checkbox', checked: app.getLoginItemSettings().openAtLogin,
       click: (m) => app.setLoginItemSettings({ openAtLogin: m.checked }) },

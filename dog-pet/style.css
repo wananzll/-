@@ -19,6 +19,19 @@ html, body { margin: 0; padding: 0; background: transparent; overflow: hidden; u
   box-shadow: 0 2px 7px rgba(110,80,50,.15); transition: opacity .35s, transform .35s; pointer-events: none; }
 #bubble::after { content: ""; position: absolute; left: 50%; bottom: -5px; margin-left: -5px;
   border: 5px solid transparent; border-bottom: 0; border-top-color: #fffdf8; }
+/* 问你心情的小卡片：可以点 */
+#ask { position: absolute; left: 50%; top: 40px; transform: translate(-50%, 4px) scale(.92); opacity: 0;
+  background: #fffdf8; color: #7a5a43; border-radius: 13px; padding: 4px 10px 6px; text-align: center;
+  font: 14px "Bubble", "Kaiti SC", "PingFang SC", serif; white-space: nowrap; box-shadow: 0 2px 7px rgba(110,80,50,.15);
+  transition: opacity .35s, transform .35s; pointer-events: none; }
+#ask.show { opacity: 1; transform: translate(-50%, 0) scale(1); pointer-events: auto; }
+#ask .opts { display: flex; gap: 6px; justify-content: center; margin-top: 4px; }
+#ask button { font: 13px "Bubble", "Kaiti SC", serif; color: #7a5a43; background: #f6ecdf; border: 0; border-radius: 10px;
+  padding: 2px 8px; cursor: pointer; }
+#ask button:hover { background: #f2dcc6; }
+#ask::after { content: ""; position: absolute; left: 50%; bottom: -5px; margin-left: -5px;
+  border: 5px solid transparent; border-bottom: 0; border-top-color: #fffdf8; }
+.treat { position: absolute; pointer-events: none; will-change: transform; }
 #bubble.show { opacity: 1; transform: translate(-50%, 0) scale(1); }
 
 /* 狗狗身后的米白水彩椭圆 */
