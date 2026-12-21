@@ -89,7 +89,7 @@ function createWindow() {
   win.setIgnoreMouseEvents(true, { forward: true });
   win.setPosition(x, y);   // 贴着屏幕边时，系统建窗会往里挪，这里再放回原处
   win.loadFile('index.html');
-  win.webContents.on('did-finish-load', () => { win.webContents.setZoomFactor(zoom); sendDog(todaysDog()); });
+  win.webContents.on('did-finish-load', () => { win.webContents.setZoomFactor(zoom); sendDog(todaysDog()); lastTick = ''; });
 
   // 鼠标位置 & 空闲时间，每秒 30 次
   let tickN = 0, lastTick = '';

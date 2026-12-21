@@ -280,6 +280,12 @@
   let bubbleTimer = 0;
   function say(t, ms) {
     bubbleEl.textContent = t;
+    // 气泡贴着头顶：跟着当前姿势的高矮和左右位置走，不跑出窗口
+    if (ready) {
+      const b = dogBox(), w = bubbleEl.offsetWidth || 120;
+      bubbleEl.style.top = Math.max(4, b.y0 - 26) + 'px';
+      bubbleEl.style.left = Math.min(mouse.w - w / 2 - 4, Math.max(w / 2 + 4, b.cx)) + 'px';
+    }
     bubbleEl.classList.add('show');
     clearTimeout(bubbleTimer);
     bubbleTimer = setTimeout(() => bubbleEl.classList.remove('show'), ms || 2600);
