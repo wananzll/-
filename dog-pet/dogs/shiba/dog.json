@@ -36,7 +36,12 @@
     "chase1",
     "chase2",
     "chase3",
-    "chase4"
+    "chase4",
+    "stand",
+    "crouch",
+    "liedown",
+    "tipover",
+    "lie"
   ],
   "shakeFramesPaw": "left",
   "tail": {

@@ -22,6 +22,7 @@
     rub: [['rub1', 'rub2'], 3],                           // 被摸时蹭手
   };
   let FRAMES = [];
+  let dogDir = '';
 
   const dogEl = document.getElementById('dog');
   const fxEl = document.getElementById('fx');
@@ -41,6 +42,7 @@
   // ---------- 载入 ----------
   function loadDog(d) {
     meta = d.meta || {};
+    dogDir = d.dir;
     faceLeft = new Set(meta.faceLeft || []);
     ready = false;
     dogEl.innerHTML = '';
@@ -101,8 +103,8 @@
   const cls = (p) => CLS.stand.test(p) ? 'stand' : CLS.lie.test(p) ? 'lie' : CLS.back.test(p) ? 'back' : 'sit';
   const ROUTE = {
     'stand>sit': ['stand', 'crouch'], 'sit>stand': ['crouch'],
-    'sit>lie': ['liedown'], 'lie>sit': ['liedown'],
-    'stand>lie': ['stand', 'crouch', 'liedown'], 'lie>stand': ['liedown', 'crouch'],
+    'sit>lie': ['lie'], 'lie>sit': ['lie'],
+    'stand>lie': ['stand', 'liedown'], 'lie>stand': ['liedown', 'crouch'],
     'sit>back': ['tipover'], 'back>sit': ['tipover'],
     'stand>back': ['crouch', 'tipover'], 'back>stand': ['tipover', 'crouch'],
     'lie>back': ['tipover'], 'back>lie': ['tipover'],
@@ -167,6 +169,7 @@
   const hasAnim = (name) => ANIM[name][0].some(has);
   let popRise = false, lastTf = '';
   let popAt = -9, nextBlink = 3, wagUntil = 0;
+  let petSaid = false;
   let tailEl = null, tailAmp = 4, tailPhase = 0, tailWig = 0;
   // 尾巴：平时慢慢晃，你在旁边动鼠标或摸它时摇得又快又大，幅度渐变
   function updateTail(dt) {
@@ -182,8 +185,65 @@
     const sn = Math.sin(tailPhase);
     tailWig = sn * k;
     // 尾巴往外甩的角度大、往身体里收的角度小（不然尾巴根会露出切口）
-    const ang = -(2 + 2 * k) + tailAmp * sn;
+    let ang = -(2 + 2 * k) + tailAmp * sn + (meta.tail.bias || 0);
+    if (meta.tail.mirror) ang = -ang;                         // 尾巴在左边的狗：方向反过来
     tailEl.style.transform = `translateX(-50%) rotate(${ang.toFixed(2)}deg)`;
+  }
+
+  // ---------- 夸夸主人 ----------
+  // 她要“经常夸夸主人，简短但暖心”。平时每 8～15 分钟一句（你在用电脑时才说），不重复最近说过的；
+  // 早上、晚上、连续忙了很久、摸它的时候各有专属的话。安静模式不说。
+  const PRAISE = {
+    any: ['你今天也很棒呀', '有你在，我好安心', '你认真的样子真好看', '你已经做得很好啦', '慢慢来，不着急',
+      '我最喜欢你了', '你真的好厉害', '辛苦啦，我陪着你', '你笑起来最好看', '今天的你也闪闪发光',
+      '能陪着你真开心', '你比你想的更棒', '我一直在这儿哦', '你认真的时候会发光', '做不完也没关系，你已经很努力了',
+      '你是世界上最好的主人', '有我在，不孤单', '你的想法真不错', '你超级温柔的', '抱抱你，充充电'],
+    morning: ['早安！新的一天，你一定行', '早上好，今天也要好好吃早饭', '早呀，见到你真开心'],
+    noon: ['中午啦，记得好好吃饭', '吃饱饱，下午更有力气'],
+    evening: ['今天辛苦啦', '忙了一天，你真了不起', '晚上好，可以放松一下了'],
+    night: ['夜深了，你已经很努力了', '早点休息，明天的你会更好'],
+    longwork: ['你忙了好久啦，起来伸个懒腰吧', '眼睛累了吧？看看远处歇一歇', '喝口水好不好？我等你'],
+    pet: ['被你摸摸好幸福', '你的手好温暖', '最喜欢你摸我了'],
+    back: ['你回来啦！好想你', '欢迎回来～'],
+  };
+  const recentPraise = [];
+  let nextPraise = 90 + Math.random() * 120, busySince = 0, lastLongwork = -9999;
+  function praise(kind) {
+    const pool = PRAISE[kind] || PRAISE.any;
+    const fresh = pool.filter((t) => !recentPraise.includes(t));
+    const t = (fresh.length ? fresh : pool)[Math.floor(Math.random() * (fresh.length || pool.length))];
+    recentPraise.push(t); if (recentPraise.length > 12) recentPraise.shift();
+    say(t, 3600);
+    floatFx('heart', mouse.w / 2 - 8, 110);
+  }
+  function praiseTick() {
+    if (quiet || asleep || act || petting || bridge) return;
+    // 连续在用电脑（中间没离开超过 5 分钟）
+    if (idleSec > 300) busySince = now;
+    if (now - busySince > 50 * 60 && now - lastLongwork > 45 * 60) { lastLongwork = now; praise('longwork'); nextPraise = now + 8 * 60; return; }
+    if (now < nextPraise || idleSec > 60) return;
+    nextPraise = now + (8 + Math.random() * 7) * 60;
+    const h = hour;
+    const kind = Math.random() < 0.35 ? (h >= 5 && h < 10 ? 'morning' : h >= 11 && h < 14 ? 'noon' : h >= 18 && h < 22 ? 'evening' : h >= 22 || h < 5 ? 'night' : 'any') : 'any';
+    praise(kind);
+  }
+
+  // ---------- 叫声 ----------
+  // dog.json 的 sounds：{ 事件: [文件名...] }，文件放在 dogs/<狗>/sounds/。
+  // 右键「声音」可关、可调音量；安静模式不出声；晚上 22 点后音量减半、23 点后只留打呼噜。
+  let soundCfg = { on: true, vol: 0.3 }, lastSound = -9;
+  const soundLast = {};
+  function bark(ev, opts) {
+    const list = (meta.sounds || {})[ev];
+    if (!list || !list.length || !soundCfg.on || quiet) return;
+    const late = hour >= 23 || hour < 7;
+    if (late && ev !== 'snore') return;
+    const gap = (opts && opts.gap) || 2.5;
+    if (now - lastSound < 0.9 || now - (soundLast[ev] || -99) < gap) return;
+    lastSound = now; soundLast[ev] = now;
+    const a = new Audio(dogDir + '/sounds/' + list[Math.floor(Math.random() * list.length)]);
+    a.volume = Math.max(0, Math.min(1, soundCfg.vol * (hour >= 22 || late ? 0.5 : 1) * ((opts && opts.k) || 1)));
+    a.play().catch(() => {});
   }
 
   // ---------- 小特效 ----------
@@ -252,23 +312,23 @@
   }
 
   const ACTS = {
-    hop: { enter: () => setPose(pick('pant', 'sit')) },
+    hop: { enter: () => { setPose(pick('pant', 'sit')); bark('woof'); } },
     tilt: { enter: () => { setPose('tilt'); } },
     pet: {},
-    belly: { enter: () => { setPose(pick('kick1', 'belly')); floatFx('heart', mouse.w / 2 - 8, 120); } },
+    belly: { enter: () => { setPose(pick('kick1', 'belly')); bark('happy'); floatFx('heart', mouse.w / 2 - 8, 120); } },
     roll: { enter: () => setPose('sit') },
     shake: { enter: (a) => { const ps = has('shake1') ? (meta.shakeFramesPaw || 'left') : meta.pawSide; flipFront = (ps === 'right') === (a.side > 0) ? 1 : -1; setPose(pick('shake1', 'shake')); say('握手！', 1500); } },
-    beg: { enter: () => { setPose('beg'); say('拜托拜托～', 1800); } },
-    playbow: { enter: (a) => { facing = a.dir || facing; setPose('playbow'); say(a.msg || '来玩嘛！', 1800); } },
+    beg: { enter: () => { setPose('beg'); bark('whine'); say('拜托拜托～', 1800); } },
+    playbow: { enter: (a) => { facing = a.dir || facing; setPose('playbow'); bark('woof', { gap: 1.5 }); say(a.msg || '来玩嘛！', 1800); } },
     stretch: { enter: () => setPose('stretch') },
     scratch: { enter: () => setPose('scratch') },
-    yawn: { enter: () => setPose('yawn') },
-    shakeoff: { enter: () => setPose('shakeoff') },
-    sniff: { enter: () => setPose('sniff') },
-    lick: { enter: () => setPose(pick('lick', 'rest')) },
+    yawn: { enter: () => { setPose('yawn'); bark('yawn'); } },
+    shakeoff: { enter: () => { setPose('shakeoff'); bark('shake'); } },
+    sniff: { enter: () => { setPose('sniff'); bark('sniff', { gap: 8, k: 0.7 }); } },
+    lick: { enter: () => { setPose(pick('lick', 'rest')); bark('lick', { gap: 10, k: 0.6 }); } },
     rest: { enter: () => setPose(pick('rest', 'sleep')) },
-    pant: { enter: () => setPose(pick('pant', 'sit')) },
-    ball: { enter: () => { setPose('ball'); say('我们来玩球吧？', 2200); } },
+    pant: { enter: () => { setPose(pick('pant', 'sit')); bark('pant', { gap: 6, k: 0.8 }); } },
+    ball: { enter: () => { setPose('ball'); bark('woof'); say('我们来玩球吧？', 2200); } },
     chase: { enter: () => setPose(pick('chase', 'sit')) },
     walk: { enter: (a) => { facing = a.dir; a.dist = 0; } },
   };
@@ -314,7 +374,8 @@
     const longAway = now - (awaySince || now) > 300;
     asleep = false;
     if (longAway) {
-      say(hour >= 5 && hour < 11 ? '早上好呀！' : '你回来啦！想你了～', 2800);
+      if (hour >= 5 && hour < 11) praise('morning'); else praise('back');
+      bark('woof', { gap: 1 });
       floatFx('heart', mouse.w / 2 - 8, 110);
       // 真狗醒来：伸懒腰 → 抖抖毛 → 开心哈气
       start('stretch', 1.8, { next: ['shakeoff', 1.1, { next: ['pant', 2.2] }] });
@@ -367,6 +428,7 @@
     if (asleep) {
       if (idleSec < 1.5) { wakeUp(); return; }
       if (now > sleepSwap) { sleepSwap = now + 90 + Math.random() * 150; setPose(pick(...['sleep', 'curl', 'sidesleep'].sort(() => Math.random() - 0.5))); }
+      if (Math.random() < dt / 9) bark('snore', { gap: 7, k: 0.6 });
       if (Math.random() < dt / 1.8) floatFx('zz', mouse.w / 2 + 34, 150, Math.random() < 0.5 ? 'z' : 'Z');
       return;
     }
@@ -450,11 +512,12 @@
 
     // 摸头
     const wantPet = headHold > 0.3;
-    if (wantPet && !petting) { petting = true; setPose('pet'); nextHeart = now + 0.25; }
-    if (!wantPet && petting) { petting = false; setPose('sit'); }
+    if (wantPet && !petting) { petting = true; setPose('pet'); nextHeart = now + 0.25; bark('happy', { gap: 6 }); }
+    if (!wantPet && petting) { petting = false; petSaid = false; setPose('sit'); }
     if (petting) {
       happy += dt;
       if (hasAnim('rub')) play('rub', happy, 'pet');
+      if (happy > 2.5 && !petSaid) { petSaid = true; if (Math.random() < 0.6) praise('pet'); }
       if (now > nextHeart) { nextHeart = now + 1.2; floatFx('heart', sb.cx - 8 + (Math.random() - 0.5) * 36, sb.y0 - 4); }
       if (happy > 5) { happy = 0; start('belly', 5); say('肚肚也要摸～', 2200); return; }
       return;
@@ -469,6 +532,8 @@
       else if (now > nextBlink && has('blink') && p === 'sit') p = 'blink';
       setPose(p, false, true);
     }
+
+    praiseTick();
 
     // —— 自己找点事做 ——
     if (now > nextIdle) {
@@ -569,9 +634,10 @@
   host.onTick((d) => {
     mouse = { x: d.x, y: d.y, w: d.w, h: d.h };
     idleSec = d.idle; quiet = d.quiet; hour = d.hour;
+    if (d.sound) soundCfg = d.sound;
     if (act && act.name === 'walk' && d.edge && Math.sign(d.edge) === act.dir) act.blocked = true;
   });
   // 调试用：在开发者工具里 __dog.start('walk', 3, {dir: 1, speed: 40})
-  window.__dog = { start, state: () => ({ pose, act: act && act.name, asleep, facing }) };
+  window.__dog = { start, praise, state: () => ({ pose, act: act && act.name, asleep, facing, bridge: bridge && bridge.queue.join(',') }) };
   requestAnimationFrame(frame);
 })();

@@ -12,6 +12,8 @@ let tray = null;
 let ignoring = true;
 let drag = null;
 let quiet = false;
+let sound = { on: true, vol: 0.3 };                 // 叫声：默认开、中等音量
+function setSound(p) { sound = Object.assign({}, sound, p); saveState({ sound }); }
 
 const statePath = () => path.join(app.getPath('userData'), 'state.json');
 function loadState() {
@@ -51,6 +53,7 @@ function sendDog(name) {
 
 function createWindow() {
   const st = loadState();
+  if (st.sound) sound = Object.assign(sound, st.sound);
   const oldZoom = Number.isFinite(st.zoom) ? st.zoom : 1;   // 老版本存的位置是 1 倍大小
   setSizeVars(Number.isFinite(st.zoom) ? st.zoom : zoom);
   const wa = screen.getPrimaryDisplay().workArea;
@@ -64,7 +67,7 @@ function createWindow() {
     transparent: true, frame: false, resizable: false, hasShadow: false,
     alwaysOnTop: true, skipTaskbar: true, fullscreenable: false, focusable: false,
     backgroundColor: '#00000000',
-    webPreferences: { preload: path.join(__dirname, 'preload.js'), backgroundThrottling: false },
+    webPreferences: { preload: path.join(__dirname, 'preload.js'), backgroundThrottling: false, autoplayPolicy: 'no-user-gesture-required' },
   });
   win.setAlwaysOnTop(true, 'floating');
   win.setVisibleOnAllWorkspaces(true, { visibleOnFullScreen: false });
@@ -87,7 +90,7 @@ function createWindow() {
     }
     const msg = {
       x: (p.x - b.x) / zoom, y: (p.y - b.y) / zoom, w: b.width / zoom, h: b.height / zoom,
-      idle: powerMonitor.getSystemIdleTime(), quiet, edge,
+      idle: powerMonitor.getSystemIdleTime(), quiet, edge, sound,
       hour: new Date().getHours(), minute: new Date().getMinutes(),
     };
     const key = JSON.stringify(msg);
@@ -106,13 +109,20 @@ function buildMenu() {
   const dogs = listDogs();
   const cur = todaysDog();
   return Menu.buildFromTemplate([
-    { label: '换一只狗狗', submenu: dogs.map((d) => {
+    ...(dogs.length > 1 ? [{ label: '换一只狗狗', submenu: dogs.map((d) => {
       let name = d;
       try { name = JSON.parse(fs.readFileSync(path.join(dogsDir(), d, 'dog.json'), 'utf8')).name || d; } catch {}
       return { label: name, type: 'radio', checked: d === cur, click: () => {
         saveState({ pickedDay: new Date().toDateString(), pickedDog: d }); sendDog(d);
       } };
-    }) },
+    }) }] : []),
+    { label: '声音', submenu: [
+      { label: '出声', type: 'checkbox', checked: sound.on, click: (m) => setSound({ on: m.checked }) },
+      { type: 'separator' },
+      ...[[0.15, '小声'], [0.3, '中等'], [0.55, '大声']].map(([v, n]) => ({
+        label: n, type: 'radio', checked: Math.abs(sound.vol - v) < 0.01, click: () => setSound({ vol: v }),
+      })),
+    ] },
     { label: '安静模式（不主动撒娇）', type: 'checkbox', checked: quiet, click: (m) => { quiet = m.checked; } },
     { label: '开机自动出现', type: 'checkbox', checked: app.getLoginItemSettings().openAtLogin,
       click: (m) => app.setLoginItemSettings({ openAtLogin: m.checked }) },

@@ -1,5 +1,5 @@
 # 切连续帧并对齐：同一组帧用同样画布，按“头部中心 x / 身体重心 x”+脚底对齐，避免换帧时身体跳
-# 用法：python3 cut3.py 图.jpg 输出目录 名1,名2,... head|body [组大小]
+# 用法：python3 切连续帧.py 图.jpg 输出目录 名1,名2,... head|body   （名字写 - 的格子跳过）
 import sys, numpy as np
 from PIL import Image
 from scipy import ndimage
@@ -17,9 +17,18 @@ lab, n = ndimage.label(mask)
 objs = ndimage.find_objects(lab)
 sizes = ndimage.sum(mask, lab, range(1, n + 1))
 big = [(i, objs[i]) for i in range(n) if sizes[i] > 3000]
-big.sort(key=lambda t: (round(t[1][0].start / 250), t[1][1].start))
+# 按行再按列排序：纵向中心相差超过 120 像素就算下一行
+cy = lambda t: (t[1][0].start + t[1][0].stop) / 2
+big.sort(key=cy)
+row, last, rows = 0, None, {}
+for t in big:
+    if last is not None and cy(t) - last > 120: row += 1
+    rows[t[0]] = row; last = cy(t)
+big.sort(key=lambda t: (rows[t[0]], t[1][1].start))
 assert len(big) == len(names), (len(big), len(names))
 frames = []
+keep = [k for k, nm in enumerate(names) if nm != '-']
+big = [big[k] for k in keep]; names = [names[k] for k in keep]
 for k, (i, sl) in enumerate(big):
     y0, y1 = sl[0].start - 6, sl[0].stop + 6; x0, x1 = sl[1].start - 6, sl[1].stop + 6
     crop = a[y0:y1, x0:x1]
